@@ -15,6 +15,9 @@ enum MarkdownDocument {
             switch span.style {
             case .inline(let style):
                 s.addAttribute(.tackInline, value: style.rawValue, range: span.content)
+                if style == .italic, (markdown as NSString).substring(with: span.markers[0]) == "_" {
+                    s.addAttribute(.tackItalicMarker, value: "_", range: span.content)  // saved as it came
+                }
                 for m in span.markers { edits.append((m, NSAttributedString())) }
             case .heading(let level):
                 s.addAttribute(.tackHeading, value: level, range: span.content)
@@ -88,22 +91,36 @@ enum MarkdownDocument {
         // Re-wrap marked runs; unmarked text passes through unchanged.
         var body = ""
         attr.enumerateAttribute(.tackInline, in: content) { value, r, _ in
-            let text = ns.substring(with: r)
-            if let raw = value as? String, let style = InlineStyle(rawValue: raw) {
-                body += wrap(text, style)
-            } else {
-                body += text
+            guard let raw = value as? String, let style = InlineStyle(rawValue: raw) else {
+                body += ns.substring(with: r)
+                return
+            }
+            guard style == .italic else {
+                body += wrap(ns.substring(with: r), style)
+                return
+            }
+            // Italic keeps its marker run by run: `_a_*b*` is two runs that touch.
+            attr.enumerateAttribute(.tackItalicMarker, in: r) { marker, sub, _ in
+                body += wrap(ns.substring(with: sub), .italic, italicMarker: marker as? String ?? "*")
             }
         }
         return prefix + body
     }
 
-    private static func wrap(_ text: String, _ style: InlineStyle) -> String {
+    /// Emphasis is written with the spaces at its edges outside its markers: `** x**` would not
+    /// read back as bold. Code is literal, so its spaces stay inside.
+    private static func wrap(_ text: String, _ style: InlineStyle, italicMarker: String = "*") -> String {
+        let marker: String
         switch style {
-        case .bold: return "**\(text)**"
-        case .italic: return "*\(text)*"
         case .code: return "`\(text)`"
-        case .strike: return "~~\(text)~~"
+        case .bold: marker = "**"
+        case .italic: marker = italicMarker
+        case .strike: marker = "~~"
         }
+        let lead = text.prefix(while: \.isWhitespace)
+        let trail = String(text.reversed().prefix(while: \.isWhitespace).reversed())
+        let core = text.dropFirst(lead.count).dropLast(trail.count)
+        guard !core.isEmpty else { return text }  // emphasis on bare spaces shows nothing to keep
+        return lead + marker + core + marker + trail
     }
 }

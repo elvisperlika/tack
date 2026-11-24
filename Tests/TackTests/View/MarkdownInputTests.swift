@@ -60,6 +60,16 @@ struct MarkdownInputTests {
         #expect(body == "a **b**", "backspace at a heading's start must keep inline styles: \(body ?? "")")
     }
 
+    /// Italic the user restyles is written in Tack's own form, whatever marker it was read with.
+    @Test func restyledItalicForgetsItsMarker() {
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        tv.textStorage?.setAttributedString(MarkdownDocument.parse("_it_"))
+        tv.setSelectedRange(NSRange(location: 0, length: 2))
+        MarkdownInput.toggle(.bold, tv)
+        MarkdownInput.toggle(.italic, tv)
+        #expect(tv.textStorage.map(MarkdownDocument.serialize) == "*it*")
+    }
+
     /// Blocks own their style: anywhere inside a heading block reports that heading, including its
     /// very start, where the caret's neighbour is the previous block's newline.
     @Test func blockStyleAtCaret() {

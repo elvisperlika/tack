@@ -44,17 +44,19 @@ enum Markdown {
         try! NSRegularExpression(pattern: pattern, options: options)
     }
 
-    private static let heading = re("^(#{1,3})[ ]+(.+)$", .anchorsMatchLines)
-    private static let todo = re("^([ \t]*[-*][ ]+\\[([ xX])\\][ ]*)(.*)$", .anchorsMatchLines)
+    // A marker takes exactly one space: any more are the note's own text, and saving writes one.
+    private static let heading = re("^(#{1,3}) (.+)$", .anchorsMatchLines)
+    private static let todo = re("^([ \t]*[-*] \\[([ xX])\\] ?)(.*)$", .anchorsMatchLines)
     // Exclude todo prefixes so a todo is not also reported as a bullet.
-    private static let bullet = re("^([ \t]*[-*][ ]+)(?!\\[[ xX]\\])(.+)$", .anchorsMatchLines)
+    private static let bullet = re("^([ \t]*[-*] )(?!\\[[ xX]\\])(.+)$", .anchorsMatchLines)
 
     private static let code = re("`([^`\n]+)`")
-    private static let bold = re("\\*\\*([^*\n]+)\\*\\*")
-    private static let strike = re("~~([^~\n]+)~~")
+    // Emphasis opens and closes on a non-space, CommonMark's rule, so `** x**` stays text.
+    private static let bold = re("\\*\\*([^\\s*](?:[^*\n]*[^\\s*])?)\\*\\*")
+    private static let strike = re("~~([^\\s~](?:[^~\n]*[^\\s~])?)~~")
     // Ignore asterisks inside bold markers and underscores inside words.
-    private static let italicStar = re("(?<!\\*)\\*([^*\n]+)\\*(?!\\*)")
-    private static let italicUnderscore = re("(?<![\\w])_([^_\n]+)_(?![\\w])")
+    private static let italicStar = re("(?<!\\*)\\*([^\\s*](?:[^*\n]*[^\\s*])?)\\*(?!\\*)")
+    private static let italicUnderscore = re("(?<![\\w])_([^\\s_](?:[^_\n]*[^\\s_])?)_(?![\\w])")
 
     // MARK: - Parse
 

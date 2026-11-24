@@ -63,6 +63,49 @@ struct MarkdownDocumentTests {
         #expect(MarkdownDocument.serialize(replaced) == "- xab", "the character typed over the space is kept")
     }
 
+    /// Spaces after a heading's or a list item's marker are the note's own text: they survive a
+    /// save rather than collapsing into the one the marker is written with.
+    @Test(arguments: ["#  a", "-  milk", "- [ ]  task", "-  [ ] x"])
+    func extraSpacesAfterAMarkerSurvive(_ md: String) {
+        #expect(MarkdownDocument.serialize(MarkdownDocument.parse(md)) == md)
+    }
+
+    /// Emphasis can't open or close on a space — CommonMark's rule — so text that only looks like
+    /// it is saved exactly as typed, instead of turning into something else a save later.
+    @Test(arguments: ["_  milk_", "** x**", "~~ x~~", "*a *", "a * b * c"])
+    func spacedMarkersAreText(_ md: String) {
+        #expect(MarkdownDocument.serialize(MarkdownDocument.parse(md)) == md)
+    }
+
+    /// Italic keeps the marker the file wrote it with. Rewriting `_x_` as `*x*` could even move
+    /// the emphasis: next to a literal "*" the new marker read as part of a different span.
+    @Test(arguments: ["_it_", "a *b* _c_", "m*_x_", "_a_*b*"])
+    func italicKeepsItsMarker(_ md: String) {
+        #expect(MarkdownDocument.serialize(MarkdownDocument.parse(md)) == md)
+    }
+
+    /// A line opening on "* " is a list item and never italic as well: its marker can't be read
+    /// twice. It saves as Tack writes every item, and stays that way.
+    @Test func starListItemIsNeverAlsoItalic() {
+        let once = MarkdownDocument.serialize(MarkdownDocument.parse("* \\*"))
+        #expect(once == "- \\*")
+        #expect(MarkdownDocument.serialize(MarkdownDocument.parse(once)) == once)
+    }
+
+    /// Emphasis the editor laid over a space is written with the space outside its markers — the
+    /// only way it reads back as emphasis. Code is literal, so its spaces stay inside.
+    @Test func emphasisAroundSpacesSavesReadably() {
+        func saved(_ text: String, _ style: InlineStyle, _ range: NSRange) -> String {
+            let s = NSMutableAttributedString(string: text, attributes: MarkdownStyle.base)
+            s.addAttribute(.tackInline, value: style.rawValue, range: range)
+            return MarkdownDocument.serialize(s)
+        }
+        #expect(saved("a milk b", .bold, NSRange(location: 1, length: 5)) == "a **milk** b")
+        #expect(saved("a milk b", .italic, NSRange(location: 2, length: 5)) == "a *milk* b")
+        #expect(saved("a b", .bold, NSRange(location: 1, length: 1)) == "a b", "emphasis on a bare space is nothing to write")
+        #expect(saved("a x b", .code, NSRange(location: 1, length: 3)) == "a` x `b")
+    }
+
     /// The backward-compat guarantee: a note saved as markdown must survive parse -> serialize
     /// unchanged, so .tack.json stays markdown and pre-Notion notes keep working. In every face,
     /// because switching one re-parses the buffer through this round trip: what a note is set in

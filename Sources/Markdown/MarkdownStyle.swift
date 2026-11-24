@@ -5,6 +5,7 @@ extension NSAttributedString.Key {
     static let tackInline = NSAttributedString.Key("tackInline")  // value: InlineStyle.rawValue (String)
     static let tackHeading = NSAttributedString.Key("tackHeading")  // value: Int (1...3)
     static let tackList = NSAttributedString.Key("tackList")  // value: ListGlyph.rawValue (String)
+    static let tackItalicMarker = NSAttributedString.Key("tackItalicMarker")  // value: "_" for italic read from `_x_`; absent means "*"
 }
 
 extension ListGlyph {

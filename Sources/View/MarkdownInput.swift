@@ -283,6 +283,7 @@ enum MarkdownInput {
         ts.addAttributes(look, range: range)
         mark(ts, .tackInline, inline?.rawValue, range)
         mark(ts, .tackHeading, heading, range)
+        ts.removeAttribute(.tackItalicMarker, range: range)  // the user's style is written in Tack's own form
     }
 
     private static func mark(_ ts: NSTextStorage, _ key: NSAttributedString.Key, _ value: Any?, _ range: NSRange) {
