@@ -8,6 +8,10 @@ enum MarkdownDocument {
 
     static func parse(_ markdown: String) -> NSAttributedString {
         let s = NSTextStorage(string: markdown, attributes: MarkdownStyle.base)
+        // One batch: unbatched, every edit below re-fixed attributes and notified on its own,
+        // which made long notes slow to open.
+        s.beginEditing()
+        defer { s.endEditing() }
         // Record replacements after applying attributes because changing text shifts later ranges.
         var edits: [(NSRange, NSAttributedString)] = []
 

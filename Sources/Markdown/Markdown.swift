@@ -93,14 +93,16 @@ enum Markdown {
             (code, .code), (bold, .bold), (strike, .strike),
             (italicStar, .italic), (italicUnderscore, .italic),
         ]
-        var claimed: [NSRange] = []
+        // An IndexSet, because scanning a list of claimed ranges on every match made long notes
+        // quadratic to open.
+        var claimed = IndexSet()
+        func chars(_ r: NSRange) -> Range<Int> { r.location..<NSMaxRange(r) }
         for (rx, style) in inline {
             rx.enumerateMatches(in: text, range: full) { m, _, _ in
                 guard let m else { return }
                 let whole = m.range
-                guard !claimed.contains(where: { NSIntersectionRange($0, whole).length > 0 })
-                else { return }
-                claimed.append(whole)
+                guard !claimed.intersects(integersIn: chars(whole)) else { return }
+                claimed.insert(integersIn: chars(whole))
                 // Derive both marker ranges from the match instead of delimiter-specific lengths.
                 let content = m.range(at: 1)
                 out.append(
