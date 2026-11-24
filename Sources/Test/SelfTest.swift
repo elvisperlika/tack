@@ -55,6 +55,7 @@ enum SelfTest {
         notePreferencesPalette()
         keyComboRules()
         hotKeyPersistence()
+        hotKeyRegistration()
         fontFaces()
         pillGeometry()
         dotGlyphsAreCentred()
@@ -273,6 +274,17 @@ enum SelfTest {
         assert(prefs.hotKey(.openTack) == HotKeyAction.openTack.defaultCombo, "actions are independent")
         defaults.set("garbage", forKey: "hotKey.openTack")
         assert(prefs.hotKey(.openTack) == HotKeyAction.openTack.defaultCombo, "an unreadable value falls back")
+    }
+
+    static func hotKeyRegistration() {
+        let keys = HotKeys()
+        // ⌃⌥⇧⌘F19: nobody's shortcut, so the real Tack running alongside can't interfere.
+        let f19 = KeyCombo(keyCode: 80, flags: [.control, .option, .shift, .command], key: "x")!
+        assert(keys.register(f19, for: .addNote), "a free combo registers")
+        assert(!keys.register(f19, for: .openTack), "Carbon refuses the same combo twice in one process")
+        assert(keys.register(nil, for: .addNote), "nil just drops it")
+        assert(keys.register(f19, for: .openTack), "and then the other action can take it")
+        keys.register(nil, for: .openTack)
     }
 
     static func centerNewNote() {

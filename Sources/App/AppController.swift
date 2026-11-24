@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var notes: [String: ShownNote] = [:]
     private var statusItem: NSStatusItem?
     let updater = Updater()
+    let hotKeys = HotKeys()
     private var pollTimer: Timer?  // slow: which surface is focused (~0.4s)
     private var trackLink: CADisplayLink? {  // vsync glue: each shown note follows its window
         didSet { oldValue?.invalidate() }  // an outlived link would keep firing
@@ -40,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = makeStatusItem()
         installEditMenu()
+        hotKeys.onPress = { [weak self] in self?.perform($0) }
+        registerHotKeys()
         AXWindows.promptForPermission()  // needed to bind notes to non-Finder app windows
         AXWindows.limitWaiting()
 
@@ -427,6 +430,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dashboardNote = host
     }
 
+    /// The shortcut's way in: closes the dashboard when it is the window in use, otherwise opens it
+    /// or brings it forward, wherever it was left.
+    func toggleDashboard() {
+        if let host = dashboardNote, host.isExpanded, host.isKey { closeDashboard() } else { openDashboard(from: nil) }
+    }
+
     private func show(_ page: DashboardPage, on host: NoteWindow) {
         dashboardPage = page
         host.showPage(view(for: page), as: page)
@@ -475,6 +484,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The dashboard's background, solid — what a growing note washes to: a neutral grey just
     /// off white, so the notes' own colours are the only colour on screen.
     private static let dashboardColor = Swatch.color(fromHex: "F5F5F5")
+
+    // MARK: - Shortcuts
+
+    /// Registers every action's stored shortcut, returning the ones Carbon refused.
+    @discardableResult
+    func registerHotKeys() -> [HotKeyAction] {
+        HotKeyAction.allCases.filter { !hotKeys.register(NotePreferences.shared.hotKey($0), for: $0) }
+    }
+
+    private func perform(_ action: HotKeyAction) {
+        switch action {
+        case .addNote: addNote()
+        case .openTack: toggleDashboard()
+        }
+    }
 
     func reportPersistenceError(_ error: Error) {
         let message = error.localizedDescription

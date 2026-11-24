@@ -101,3 +101,45 @@ struct KeyCombo: Equatable {
         return list?.takeRetainedValue() as? [[String: Any]] ?? []
     }
 }
+
+/// System-wide shortcuts through Carbon: the one API that takes a key away from the app in front
+/// without asking for a permission, and fires without bringing Tack forward. One instance lives
+/// as long as the app, because the event handler holds it unretained.
+final class HotKeys {
+    var onPress: ((HotKeyAction) -> Void)?
+    private var refs: [HotKeyAction: EventHotKeyRef] = [:]
+    private static let signature: OSType = 0x5441_434B  // "TACK"
+
+    init() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        // A C callback can't capture, so `self` travels as the handler's user data.
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, userData in
+                var id = EventHotKeyID()
+                guard let event, let userData,
+                    GetEventParameter(
+                        event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                        MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                    id.signature == HotKeys.signature, HotKeyAction.allCases.indices.contains(Int(id.id))
+                else { return OSStatus(eventNotHandledErr) }
+                Unmanaged<HotKeys>.fromOpaque(userData).takeUnretainedValue().onPress?(HotKeyAction.allCases[Int(id.id)])
+                return noErr
+            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+    }
+
+    /// Replaces `action`'s shortcut with `combo`; nil only turns it off. False when Carbon refuses,
+    /// which it does only for a combination this app already holds.
+    @discardableResult
+    func register(_ combo: KeyCombo?, for action: HotKeyAction) -> Bool {
+        if let old = refs.removeValue(forKey: action) { UnregisterEventHotKey(old) }
+        guard let combo, let index = HotKeyAction.allCases.firstIndex(of: action) else { return true }
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            UInt32(combo.keyCode), combo.carbonModifiers, EventHotKeyID(signature: Self.signature, id: UInt32(index)),
+            GetApplicationEventTarget(), 0, &ref)
+        guard status == noErr, let ref else { return false }
+        refs[action] = ref
+        return true
+    }
+}

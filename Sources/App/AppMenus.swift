@@ -10,15 +10,19 @@ extension AppDelegate {
         item.button?.image = MenuBarIcon.image()
 
         let menu = NSMenu()
-        menu.addItem(
-            makeItem("Add note here", #selector(addNote), symbol: "note.text", key: "n"))
+        let add = makeItem(HotKeyAction.addNote.title, #selector(addNote), symbol: "note.text", key: "")
+        add.representedObject = HotKeyAction.addNote  // menuNeedsUpdate gives it its shortcut
+        menu.addItem(add)
         menu.addItem(.separator())
-        menu.addItem(makeItem("Open Tack", #selector(openTack), symbol: "macwindow", key: "o"))
+        let open = makeItem(HotKeyAction.openTack.title, #selector(openTack), symbol: "macwindow", key: "")
+        open.representedObject = HotKeyAction.openTack
+        menu.addItem(open)
         menu.addItem(.separator())
         menu.addItem(
             makeItem("Check for Updates…", #selector(checkForUpdates), symbol: "arrow.down.circle", key: ""))
         menu.addItem(makeItem("Quit Tack", #selector(quit), symbol: "power", key: "q"))
         menu.items.forEach { $0.target = self }
+        menu.delegate = self
         item.menu = menu
         return item
     }
@@ -60,4 +64,16 @@ extension AppDelegate {
 
     /// Terminates Tack through AppKit, which first asks the app delegate to flush pending saves.
     @objc func quit() { NSApp.terminate(nil) }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    /// Every time the menu opens: Settings can change a shortcut at any moment.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items {
+            guard let action = item.representedObject as? HotKeyAction else { continue }
+            let combo = NotePreferences.shared.hotKey(action)
+            item.keyEquivalent = combo?.key ?? ""
+            item.keyEquivalentModifierMask = combo?.flags ?? []
+        }
+    }
 }

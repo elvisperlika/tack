@@ -249,6 +249,8 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     /// While this note is the dashboard: what it shows, and what to put back afterwards.
     private var dashboard: (content: NSView, home: NSRect, limits: (NSSize, NSSize))?
     var isExpanded: Bool { dashboard != nil }
+    /// Takes the keyboard right now: the window in use, as opposed to one merely open somewhere.
+    var isKey: Bool { window.isKeyWindow }
     /// The note's own window frame — where the dashboard is, while it is one.
     var frame: NSRect { window.frame }
 
