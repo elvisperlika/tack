@@ -51,7 +51,7 @@ final class NoteCard: NSObject {
         // Rounded glass card: a blur of whatever sits behind the note, with the palette colour
         // as a sheer tint over it. The bare tint is the drag area.
         // ponytail: NSVisualEffectView is the glass this deployment target has — Apple's Liquid
-        // Glass (NSGlassEffectView) is macOS 26+, and Tack targets 13. Material is taste.
+        // Glass (NSGlassEffectView) is macOS 26+, and Tack targets 14. Material is taste.
         view = DragGlassView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         view.material = .popover
         view.blendingMode = blending
