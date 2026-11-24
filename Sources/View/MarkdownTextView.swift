@@ -163,9 +163,10 @@ final class MarkdownTextView: NSTextView {
         // Strike / un-strike the item's content to match the new state.
         let ns = ts.string as NSString
         let line = ns.lineRange(for: NSRange(location: i, length: 0))
-        let contentLen = line.length - ListGlyph.width - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)
+        let marker = ListGlyph.markerLength(at: line.location, in: ts)
+        let contentLen = line.length - marker - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)
         guard contentLen > 0 else { return }
-        let range = NSRange(location: line.location + ListGlyph.width, length: contentLen)
+        let range = NSRange(location: line.location + marker, length: contentLen)
         if becomingDone {
             MarkdownDocument.strikeThrough(ts, range)
         } else {

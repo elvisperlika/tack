@@ -51,6 +51,18 @@ struct MarkdownDocumentTests {
         #expect(attachment?.image?.size == NSSize(width: 14, height: 14), "marker image should be crisp at 14pt")
     }
 
+    /// A list item is its glyph and a space, but editing can take the space away: what is left
+    /// still saves, whole. Found by the editor stress test, where it crashed the app.
+    @Test func listItemWithoutItsSpaceStillSaves() {
+        let bare = NSMutableAttributedString(attributedString: MarkdownDocument.parse("- a"))
+        bare.deleteCharacters(in: NSRange(location: 1, length: 2))
+        #expect(MarkdownDocument.serialize(bare) == "- ", "a glyph left on its own is an empty item")
+
+        let replaced = NSMutableAttributedString(attributedString: MarkdownDocument.parse("- ab"))
+        replaced.replaceCharacters(in: NSRange(location: 1, length: 1), with: "x")
+        #expect(MarkdownDocument.serialize(replaced) == "- xab", "the character typed over the space is kept")
+    }
+
     /// The backward-compat guarantee: a note saved as markdown must survive parse -> serialize
     /// unchanged, so .tack.json stays markdown and pre-Notion notes keep working. In every face,
     /// because switching one re-parses the buffer through this round trip: what a note is set in

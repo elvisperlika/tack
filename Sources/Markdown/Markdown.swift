@@ -7,8 +7,6 @@ enum InlineStyle: String { case bold, italic, code, strike }
 enum ListGlyph: String {
     case bullet, todoOpen, todoDone
 
-    static let width = 2
-
     var markdown: String {
         switch self {
         case .bullet: return "- "

@@ -119,7 +119,7 @@ enum MarkdownInput {
         guard tv.shouldChangeText(in: del, replacementString: marker.string) else { return false }
         ts.replaceCharacters(in: del, with: marker)
         tv.didChangeText()
-        tv.setSelectedRange(NSRange(location: line.location + ListGlyph.width, length: 0))
+        tv.setSelectedRange(NSRange(location: line.location + marker.length, length: 0))
         tv.typingAttributes = MarkdownStyle.base
         return true
     }
@@ -208,9 +208,10 @@ enum MarkdownInput {
 
         if let glyph = ListGlyph.at(ts, line.location) {
             let lineText = ns.substring(with: line)
-            let contentLen = line.length - ListGlyph.width - (lineText.hasSuffix("\n") ? 1 : 0)
+            let marker = ListGlyph.markerLength(at: line.location, in: ts)
+            let contentLen = line.length - marker - (lineText.hasSuffix("\n") ? 1 : 0)
             if contentLen <= 0 {  // empty item: Enter drops the marker and leaves a body line
-                return replace(tv, NSRange(location: line.location, length: ListGlyph.width), "", caret: line.location)
+                return replace(tv, NSRange(location: line.location, length: marker), "", caret: line.location)
             }
             // Continue the list; a todo continues as an open box, not a copy of a ticked one.
             let next = glyph == .bullet ? ListGlyph.bullet : ListGlyph.todoOpen
@@ -231,10 +232,9 @@ enum MarkdownInput {
         let line = ns.lineRange(for: NSRange(location: sel.location, length: 0))
         let lineText = ns.substring(with: line)
 
-        if ListGlyph.at(ts, line.location) != nil,
-            sel.location == line.location + ListGlyph.width
-        {
-            return replace(tv, NSRange(location: line.location, length: ListGlyph.width), "", caret: line.location)
+        let marker = ListGlyph.markerLength(at: line.location, in: ts)
+        if marker > 0, sel.location == line.location + marker {
+            return replace(tv, NSRange(location: line.location, length: marker), "", caret: line.location)
         }
         // headingLevel, not a bare attribute read: an empty last block starts at the very end of
         // the text, where there is no character to read and the raw call raises out of range.

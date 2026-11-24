@@ -16,6 +16,14 @@ extension ListGlyph {
             .flatMap(ListGlyph.init)
     }
 
+    /// How many characters the list marker at `index` takes: its glyph, plus the space after it
+    /// while that space is there — editing can delete it or type over it. 0 when no marker is there.
+    static func markerLength(at index: Int, in text: NSAttributedString) -> Int {
+        guard at(text, index) != nil else { return 0 }
+        let next = index + 1
+        return next < text.length && (text.string as NSString).character(at: next) == 0x20 ? 2 : 1
+    }
+
     func marker(attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
         let value = NSMutableAttributedString(attributedString: symbol(attributes: attributes))
         value.append(NSAttributedString(string: " ", attributes: attributes))

@@ -21,6 +21,24 @@ struct MarkdownInputTests {
         #expect(MarkdownDocument.serialize(ts) == "- milk\n- ", "live bullet list should serialize")
     }
 
+    /// Enter on an item whose space was typed over continues the list rather than reading the
+    /// item as empty and deleting its text; Enter on a glyph left alone at the very end removes it.
+    @Test func enterOnAnItemWithoutItsSpace() throws {
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        let ts = try #require(tv.textStorage)
+        ts.setAttributedString(MarkdownDocument.parse("- ab"))
+        ts.replaceCharacters(in: NSRange(location: 1, length: 1), with: "x")
+        tv.setSelectedRange(NSRange(location: ts.length, length: 0))
+        #expect(MarkdownInput.handle(#selector(NSStandardKeyBindingResponding.insertNewline(_:)), tv))
+        #expect(MarkdownDocument.serialize(ts) == "- xab\n- ", "the item keeps its text and the list goes on")
+
+        ts.setAttributedString(MarkdownDocument.parse("- a"))
+        ts.deleteCharacters(in: NSRange(location: 1, length: 2))
+        tv.setSelectedRange(NSRange(location: ts.length, length: 0))
+        #expect(MarkdownInput.handle(#selector(NSStandardKeyBindingResponding.insertNewline(_:)), tv))
+        #expect(ts.string.isEmpty, "Enter on an empty item drops its marker: \(ts.string.debugDescription)")
+    }
+
     /// ⌘B over a list used to replace every attribute in the selection, list markers included.
     @Test func inlineToggleKeepsListMarkers() {
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))

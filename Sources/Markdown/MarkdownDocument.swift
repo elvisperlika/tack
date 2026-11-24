@@ -79,7 +79,8 @@ enum MarkdownDocument {
         var content = range
         if let glyph = ListGlyph.at(attr, range.location) {
             prefix = glyph.markdown
-            content = NSRange(location: range.location + ListGlyph.width, length: range.length - ListGlyph.width)
+            let marker = ListGlyph.markerLength(at: range.location, in: attr)
+            content = NSRange(location: range.location + marker, length: range.length - marker)
         } else if let level = attr.attribute(.tackHeading, at: range.location, effectiveRange: nil) as? Int {
             prefix = String(repeating: "#", count: level) + " "
         }
