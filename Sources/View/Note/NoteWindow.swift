@@ -36,9 +36,6 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     private var active = false  // current folder has a note to show
     private var occluded = false  // the note's spot on the Finder window is covered
     private var shown = false  // what the last pop animated toward (the window stays visible while popping out)
-    /// The note is the dashboard, or on its way to or from it. It is let go of its tracked
-    /// window meanwhile: neither the tracker nor the window delegate may touch the frame.
-    private var lifting = false
 
     override init() {
         let size = NotePreferences.shared.defaultSize
@@ -142,7 +139,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
 
     /// Hide when another window covers the note's spot on the Finder window (and vice versa).
     func setOccluded(_ value: Bool) {
-        guard !lifting, value != occluded else { return }
+        guard !isExpanded, value != occluded else { return }
         occluded = value
         applyVisibility()
     }
@@ -152,7 +149,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
 
     /// The tracked window is in view: a note left up on another desktop, because its window was moved off that one, is brought over. Ordering it front is what moves it (`.moveToActiveSpace`).
     func joinActiveSpace() {
-        guard shown, !lifting, !window.isOnActiveSpace else { return }
+        guard shown, !isExpanded, !window.isOnActiveSpace else { return }
         window.orderFront(nil)
     }
 
@@ -169,7 +166,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     func hide() {
         active = false
         // The dashboard stays up; collapsing it sees there is no note left to turn back into.
-        if !lifting { applyVisibility() }
+        if !isExpanded { applyVisibility() }
     }
 
     /// The process may terminate before the debounce delay expires.
@@ -226,18 +223,18 @@ final class NoteWindow: NSObject, NSWindowDelegate {
 
     /// The tracked window moved or resized — keep the offset, reposition.
     func updateWindow(bounds: CGRect) {
-        guard !lifting else { return }
+        guard !isExpanded else { return }
         anchor.updateWindow(bounds: bounds)
     }
 
     // The dashboard moves and resizes the window too; read back as the user's, it would be saved
     // as the note's new spot and size.
     func windowDidMove(_ notification: Notification) {
-        if !lifting { anchor.windowDidMove() }
+        if !isExpanded { anchor.windowDidMove() }
     }
 
     func windowDidResize(_ notification: Notification) {
-        if !lifting { anchor.windowDidResize() }
+        if !isExpanded { anchor.windowDidResize() }
     }
 
     // MARK: - Dashboard
@@ -247,8 +244,28 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     private static let dashboardLevel = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
 
     /// While this note is the dashboard: what it shows, and what to put back afterwards.
-    private var dashboard: (content: NSView, home: NSRect, limits: (NSSize, NSSize))?
-    var isExpanded: Bool { dashboard != nil }
+    private struct Dashboard {
+        var content: NSView
+        let home: NSRect
+        let limits: (NSSize, NSSize)
+    }
+    /// A note, the dashboard (from the moment it starts to grow), or the dashboard shrinking back
+    /// into the note. One value, so the window can't be half of each.
+    private enum Phase {
+        case note
+        case dashboard(Dashboard)
+        case collapsing
+    }
+    private var phase = Phase.note
+    /// The dashboard while it is up — not once it has started back.
+    private var dashboard: Dashboard? {
+        if case .dashboard(let dashboard) = phase { dashboard } else { nil }
+    }
+    /// The note is the dashboard, or on its way to or from it. It is let go of its tracked
+    /// window meanwhile: neither the tracker nor the window delegate may touch the frame.
+    var isExpanded: Bool {
+        if case .note = phase { false } else { true }
+    }
     /// Takes the keyboard right now: the window in use, as opposed to one merely open somewhere.
     var isKey: Bool { window.isKeyWindow }
     /// The note's own window frame — where the dashboard is, while it is one.
@@ -271,10 +288,8 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     /// in once it has arrived. A window with no note up starts as a small card in the middle.
     func expand(showing content: NSView, as kind: DashboardPage = .notes, to frame: NSRect, color: NSColor) {
         guard !isExpanded else { return }
-        lifting = true  // the tracker and the delegate keep their hands off the frame from here
-        let home = window.frame
-        let limits = (window.minSize, window.maxSize)
-        dashboard = (content, home, limits)
+        // The tracker and the delegate keep their hands off the frame from here.
+        phase = .dashboard(Dashboard(content: content, home: window.frame, limits: (window.minSize, window.maxSize)))
 
         window.contentView?.layer?.removeAnimation(forKey: "pop")
         window.minSize = NSSize(width: 360, height: 260)
@@ -318,7 +333,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
         // Faded out isn't gone: an invisible editor still takes clicks and keystrokes, and the
         // strip above the grid would be typing into the hidden note.
         card.editor.view.isHidden = true
-        card.pill.isDashboard = true
+        card.pill.role = .dashboard
         card.pill.page = kind
         content.alphaValue = 0
         card.view.addSubview(content, positioned: .below, relativeTo: card.pill.view)
@@ -332,12 +347,14 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     /// Swap what the dashboard shows — its notes, settings or release notes — with a cross-fade,
     /// in the same place. `kind` tells the pill which page is now up.
     func showPage(_ page: NSView, as kind: DashboardPage) {
-        guard let current = dashboard?.content, current !== page, !collapsing else { return }
+        guard var dashboard, dashboard.content !== page else { return }
+        let current = dashboard.content
         page.frame = current.frame
         page.autoresizingMask = [.width, .height]
         page.alphaValue = 0
         card.view.addSubview(page, positioned: .below, relativeTo: card.pill.view)
-        dashboard?.content = page
+        dashboard.content = page
+        phase = .dashboard(dashboard)
         card.pill.page = kind
         NSAnimationContext.runAnimationGroup(
             { ctx in
@@ -358,8 +375,8 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     /// onto the window the note belongs to while its colour and words return. A dashboard that
     /// was never a note — or whose note has gone meanwhile — shrinks into its middle and is gone.
     func collapse() {
-        guard let dashboard, !collapsing else { return }
-        collapsing = true
+        guard let dashboard else { return }  // nil once it has started back
+        phase = .collapsing
         NSAnimationContext.runAnimationGroup(
             { ctx in
                 ctx.duration = Self.contentFade
@@ -370,13 +387,12 @@ final class NoteWindow: NSObject, NSWindowDelegate {
                 guard let self else { return }
                 dashboard.content.removeFromSuperview()
                 card.editor.view.isHidden = false  // still faded out: the shrink brings it back
-                card.pill.isDashboard = false
+                card.pill.role = .note
                 shrink(dashboard)
             })
     }
-    private var collapsing = false
 
-    private func shrink(_ dashboard: (content: NSView, home: NSRect, limits: (NSSize, NSSize))) {
+    private func shrink(_ dashboard: Dashboard) {
         let returning = active
         let target: NSRect
         if returning {
@@ -399,9 +415,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
                 guard let self else { return }
                 (window.minSize, window.maxSize) = dashboard.limits
                 window.level = .floating
-                self.dashboard = nil
-                collapsing = false
-                lifting = false
+                phase = .note
                 if returning {
                     shown = true
                     occluded = false  // the next tracking frame hides it again if something covers it

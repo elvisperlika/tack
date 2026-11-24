@@ -35,7 +35,7 @@ final class ReleasesView: NSObject {
             // Moves are set before the pill turns reader, which lays its arrows out from them.
             card.pill.onUp = i > 0 ? { [weak self] in self?.glide(to: i - 1) } : nil
             card.pill.onDown = i < releases.count - 1 ? { [weak self] in self?.glide(to: i + 1) } : nil
-            card.pill.isReader = true
+            card.pill.role = .reader
             // One release has nowhere to move to: an empty pill would be a dead end.
             card.pill.view.isHidden = releases.count == 1
             cards.append(card)

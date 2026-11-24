@@ -9,9 +9,6 @@ import AppKit
 /// It reads `styler` to know what is currently chosen (which dot to wear, which choice to ring)
 /// but never writes to it: a pick, and the live preview a hover shows, both leave through
 /// `onFont` / `onColor`, so the assembler stays the one place that decides what choosing means.
-/// The dashboard's pages, which its pill switches between.
-enum DashboardPage { case notes, settings, releases }
-
 final class NotePill: NSObject {
     /// The capsule to mount in the note's card.
     let view: HoverPill
@@ -60,11 +57,21 @@ final class NotePill: NSObject {
         dot.setAccessibilityLabel(label)
     }
 
-    /// A note to read, not to edit — a release note: the pill offers only the way to the note
-    /// above and the one below, each when there is one. Set the two moves first.
-    var isReader = false {
+    /// What the pill sits on, which decides the dots it offers at rest. One value, so it can't
+    /// be on the dashboard and a release note at once.
+    enum Role {
+        /// A note: its face, colour, pin level, where it lives, and delete.
+        case note
+        /// The note is the dashboard: the pill keeps its place and its glass, but offers what the
+        /// dashboard does rather than what a note does.
+        case dashboard
+        /// A note to read, not to edit — a release note: only the way to the note above and the
+        /// one below, each when there is one. Set the two moves first.
+        case reader
+    }
+    var role = Role.note {
         didSet {
-            guard isReader != oldValue else { return }
+            guard role != oldValue else { return }
             reset()
             for (i, dot) in restingDots.enumerated() { dot.frame = Self.dotFrame(index: i) }
         }
@@ -72,16 +79,6 @@ final class NotePill: NSObject {
     /// Move to the note above or below. nil hides that arrow: there is none that way.
     var onUp: (() -> Void)?
     var onDown: (() -> Void)?
-
-    /// The note is the dashboard: the pill keeps its place and its glass, but offers what the
-    /// dashboard does rather than what a note does.
-    var isDashboard = false {
-        didSet {
-            guard isDashboard != oldValue else { return }
-            reset()
-            for (i, dot) in restingDots.enumerated() { dot.frame = Self.dotFrame(index: i) }
-        }
-    }
 
     /// One place a note can be pinned: its level, the menu wording, and the symbol its dot wears.
     typealias PinChoice = (level: Int, label: String, symbol: String)
@@ -98,6 +95,11 @@ final class NotePill: NSObject {
     private let downDot: NSButton  // a reader's way to the note below
     private let revealDot: NSButton  // a dashboard card's way to the app it lives on
     private let deleteDot: NSButton  // red: deletes the note
+
+    /// Every dot above, whatever the role: the one list they are mounted from and put away by.
+    private var allDots: [NSButton] {
+        [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, upDot, downDot, deleteDot]
+    }
 
     /// Where this note can be pinned, and where it is. Fewer than two is no choice at all, so
     /// the pin dot stays away — a Finder note, or a card in the Tack window.
@@ -151,12 +153,16 @@ final class NotePill: NSObject {
             width: dotSize, height: dotSize)
     }
 
-    private static func dotButton(index: Int, name: String) -> NSButton {
-        let b = HoverButton(frame: dotFrame(index: index))
+    /// A dot wearing `symbol`; nil for a dot that wears the current choice, drawn when it changes.
+    /// Its place is set whenever it is shown, so every dot starts in the first slot.
+    private static func dotButton(_ name: String, symbol: String? = nil, action: Selector) -> NSButton {
+        let b = HoverButton(frame: dotFrame(index: 0))
         b.isBordered = false
         b.imagePosition = .imageOnly
         b.setAccessibilityLabel(name)
         b.toolTip = name
+        b.image = symbol.map { symbolDot($0) }
+        b.action = action
         return b
     }
 
@@ -184,56 +190,30 @@ final class NotePill: NSObject {
     init(cardWidth: CGFloat, cardHeight: CGFloat, styler: NoteStyler) {
         self.styler = styler
         view = Self.capsule(cardWidth: cardWidth, cardHeight: cardHeight)
-        fontDot = Self.dotButton(index: 0, name: "Font")
-        colorDot = Self.dotButton(index: 1, name: "Colour")
-        pinDot = Self.dotButton(index: 2, name: "Pin level")
-        allDot = Self.dotButton(index: 2, name: "All notes")
-        allDot.image = Self.symbolDot("rectangle.stack.fill")
-        revealDot = Self.dotButton(index: 2, name: "Open where it lives")
-        revealDot.image = Self.symbolDot("arrow.up.forward.app.fill")
-        settingsDot = Self.dotButton(index: 0, name: "Settings")
-        settingsDot.image = Self.symbolDot("gearshape.fill")
-        releasesDot = Self.dotButton(index: 0, name: "What's New")
-        releasesDot.image = Self.symbolDot("sparkles")
-        upDot = Self.dotButton(index: 0, name: "Previous note")
-        upDot.image = Self.symbolDot("arrow.up")
-        downDot = Self.dotButton(index: 1, name: "Next note")
-        downDot.image = Self.symbolDot("arrow.down")
-        backDot = Self.dotButton(index: 0, name: "Back to the note")
-        backDot.image = Self.symbolDot("arrow.down.right.and.arrow.up.left")
-        deleteDot = Self.dotButton(index: 2, name: "Delete note")
+        fontDot = Self.dotButton("Font", action: #selector(pickFont))
+        colorDot = Self.dotButton("Colour", action: #selector(pickColor))
+        pinDot = Self.dotButton("Pin level", action: #selector(pickPin))
+        allDot = Self.dotButton("All notes", symbol: "rectangle.stack.fill", action: #selector(openAll))
+        revealDot = Self.dotButton(
+            "Open where it lives", symbol: "arrow.up.forward.app.fill", action: #selector(revealTapped))
+        settingsDot = Self.dotButton("Settings", symbol: "gearshape.fill", action: #selector(settingsTapped))
+        releasesDot = Self.dotButton("What's New", symbol: "sparkles", action: #selector(releasesTapped))
+        upDot = Self.dotButton("Previous note", symbol: "arrow.up", action: #selector(upTapped))
+        downDot = Self.dotButton("Next note", symbol: "arrow.down", action: #selector(downTapped))
+        backDot = Self.dotButton(
+            "Back to the note", symbol: "arrow.down.right.and.arrow.up.left", action: #selector(collapseTapped))
+        deleteDot = Self.dotButton("Delete note", action: #selector(deleteTapped))
         deleteDot.image = Self.symbolDot(
             "trash.fill", fill: Swatch.color(fromHex: Self.deleteHex), ink: .white)
         super.init()
 
         // One click is the whole gesture for each. Hidden until the pill opens — the clip only
         // hides them from view, and a dot outside the closed pill would still take clicks.
-        for dot in [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, upDot, downDot, deleteDot] {
+        for dot in allDots {
+            dot.target = self
             dot.isHidden = true
             view.addSubview(dot)
         }
-        backDot.target = self
-        backDot.action = #selector(collapseTapped)
-        settingsDot.target = self
-        settingsDot.action = #selector(settingsTapped)
-        releasesDot.target = self
-        releasesDot.action = #selector(releasesTapped)
-        upDot.target = self
-        upDot.action = #selector(upTapped)
-        downDot.target = self
-        downDot.action = #selector(downTapped)
-        revealDot.target = self
-        revealDot.action = #selector(revealTapped)
-        allDot.target = self
-        allDot.action = #selector(openAll)
-        pinDot.target = self
-        pinDot.action = #selector(pickPin)
-        fontDot.target = self
-        fontDot.action = #selector(pickFont)
-        colorDot.target = self
-        colorDot.action = #selector(pickColor)
-        deleteDot.target = self
-        deleteDot.action = #selector(deleteTapped)
 
         // Leaving cancels whatever picker is open. Arriving only opens the pill *from rest*: every
         // frame change rebuilds the tracking area, which re-posts mouseEntered with the cursor
@@ -289,10 +269,13 @@ final class NotePill: NSObject {
     /// The dots the open pill shows at rest. Laid out by position in this list, so the delete
     /// dot simply sits one place further left of the corner when the pin dot is there.
     private var restingDots: [NSButton] {
-        if isDashboard { return [releasesDot, settingsDot, backDot] }
-        if isReader { return (onUp != nil ? [upDot] : []) + (onDown != nil ? [downDot] : []) }
-        return [fontDot, colorDot] + (pinChoices.count > 1 ? [pinDot] : [])
-            + (onOpenAll != nil ? [allDot] : []) + (onReveal != nil ? [revealDot] : []) + [deleteDot]
+        switch role {
+        case .dashboard: return [releasesDot, settingsDot, backDot]
+        case .reader: return (onUp != nil ? [upDot] : []) + (onDown != nil ? [downDot] : [])
+        case .note:
+            return [fontDot, colorDot] + (pinChoices.count > 1 ? [pinDot] : [])
+                + (onOpenAll != nil ? [allDot] : []) + (onReveal != nil ? [revealDot] : []) + [deleteDot]
+        }
     }
 
     /// An app or folder icon at dot size. Drawn bare: an app icon carries its own shape, and a
@@ -397,7 +380,7 @@ final class NotePill: NSObject {
         if mode == .open { refreshDots() }  // before they're shown, so they arrive current
 
         let shown = shownDots()
-        let gone = spent + [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, upDot, downDot, deleteDot].filter { !shown.contains($0) }
+        let gone = spent + allDots.filter { !shown.contains($0) }
         // Dots that weren't on screen yet: the ones that fade in as the capsule opens.
         let arriving = shown.filter { $0.isHidden || choiceDots.contains($0) }
         // They start already where they'll end up on screen — offset by however far the left
@@ -516,11 +499,10 @@ final class NotePill: NSObject {
     /// like the chosen face and colour do. No hover preview: a level has nothing to show early.
     private func pinDots() -> [NSButton] {
         pinChoices.enumerated().map { i, choice in
-            let b = Self.dotButton(index: i, name: choice.label)
+            let b = Self.dotButton(choice.label, action: #selector(pinChosen(_:)))
             b.image = Self.symbolDot(choice.symbol, borderWidth: choice.level == pinCurrent ? 2 : 1)
             b.tag = choice.level
             b.target = self
-            b.action = #selector(pinChosen(_:))
             return b
         }
     }
