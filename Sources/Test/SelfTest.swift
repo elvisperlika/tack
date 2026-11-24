@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Foundation
 
 /// `swift run swift-executable --selftest` — the runnable checks for the non-trivial logic.
@@ -52,6 +53,8 @@ enum SelfTest {
         releaseCardCentring()
         treePathIsRemembered()
         notePreferencesPalette()
+        keyComboRules()
+        hotKeyPersistence()
         fontFaces()
         pillGeometry()
         dotGlyphsAreCentred()
@@ -230,6 +233,46 @@ enum SelfTest {
         let last = only[0]
         prefs.removeColor(last)
         assert(prefs.palette == [last], "palette must keep at least one colour")
+    }
+
+    static func keyComboRules() {
+        assert(KeyCombo(keyCode: 45, flags: [.shift], key: "n") == nil, "⇧ alone is not enough")
+        let n = KeyCombo(keyCode: 45, flags: [.control, .option, .capsLock, .numericPad], key: "N")!
+        assert(n.flags == [.control, .option] && n.key == "n", "only ⌘⌃⌥⇧ survive, key lowercased")
+        assert(KeyCombo(keyCode: 45, flags: [.command, .shift, .option, .control], key: "n")!.display == "⌃⌥⇧⌘N")
+        assert(KeyCombo(keyCode: 49, flags: [.control], key: " ")!.display == "⌃Space")
+        let f5 = String(UnicodeScalar(UInt16(NSF5FunctionKey))!)
+        assert(KeyCombo(keyCode: 96, flags: [.command], key: f5)!.display == "⌘F5")
+        assert(n.carbonModifiers == UInt32(controlKey | optionKey))
+        assert(KeyCombo(plist: n.plist) == n, "plist round trip")
+        assert(HotKeyAction.addNote.defaultCombo.display == "⌃⌥N" && HotKeyAction.openTack.defaultCombo.display == "⌃⌥H")
+        // Shaped like CopySymbolicHotKeys' entries; arrows carry the fn bit 0x20000.
+        let shot = KeyCombo(keyCode: 20, flags: [.command, .shift], key: "3")!
+        let up = KeyCombo(keyCode: 126, flags: [.control], key: String(UnicodeScalar(UInt16(NSUpArrowFunctionKey))!))!
+        let system: [[String: Any]] = [
+            ["kHISymbolicHotKeyCode": 20, "kHISymbolicHotKeyModifiers": 768, "kHISymbolicHotKeyEnabled": true],
+            ["kHISymbolicHotKeyCode": 126, "kHISymbolicHotKeyModifiers": 135168, "kHISymbolicHotKeyEnabled": true],
+            ["kHISymbolicHotKeyCode": 45, "kHISymbolicHotKeyModifiers": 6144, "kHISymbolicHotKeyEnabled": false],
+        ]
+        assert(shot.collides(with: system), "⌘⇧3 is macOS's")
+        assert(up.collides(with: system), "the fn bit is ignored")
+        assert(!n.collides(with: system), "a disabled macOS shortcut doesn't count")
+    }
+
+    static func hotKeyPersistence() {
+        let suite = "selftest." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = NotePreferences(defaults: defaults)
+        assert(prefs.hotKey(.addNote) == HotKeyAction.addNote.defaultCombo, "unset means the default")
+        let x = KeyCombo(keyCode: 7, flags: [.command, .option], key: "x")!
+        prefs.setHotKey(x, for: .addNote)
+        assert(NotePreferences(defaults: defaults).hotKey(.addNote) == x, "a recorded combo persists")
+        prefs.setHotKey(nil, for: .addNote)
+        assert(prefs.hotKey(.addNote) == nil, "disabled stays disabled, not back to the default")
+        assert(prefs.hotKey(.openTack) == HotKeyAction.openTack.defaultCombo, "actions are independent")
+        defaults.set("garbage", forKey: "hotKey.openTack")
+        assert(prefs.hotKey(.openTack) == HotKeyAction.openTack.defaultCombo, "an unreadable value falls back")
     }
 
     static func centerNewNote() {

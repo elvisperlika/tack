@@ -1,0 +1,103 @@
+import AppKit
+import Carbon
+
+/// What a global shortcut can do. The raw value names its stored combination, so it is a
+/// compatibility promise once shipped.
+enum HotKeyAction: String, CaseIterable {
+    case addNote, openTack
+
+    var title: String {
+        switch self {
+        case .addNote: "Add note here"
+        case .openTack: "Open Tack"
+        }
+    }
+
+    /// shortcut: defaults are QWERTY key positions; on Dvorak the label and the key disagree until the user re-records.
+    var defaultCombo: KeyCombo {
+        switch self {
+        case .addNote: KeyCombo(keyCode: UInt16(kVK_ANSI_N), flags: [.control, .option], key: "n")!
+        case .openTack: KeyCombo(keyCode: UInt16(kVK_ANSI_H), flags: [.control, .option], key: "h")!
+        }
+    }
+}
+
+/// A key and the modifiers held with it. `keyCode` is the physical key, what Carbon registers;
+/// `key` is the character it typed when recorded, what the menu shows as its key equivalent.
+struct KeyCombo: Equatable {
+    let keyCode: UInt16
+    let flags: NSEvent.ModifierFlags
+    let key: String
+
+    /// Nil without ⌘, ⌃ or ⌥: ⇧ alone would steal capitals from every app. Caps Lock, fn and the
+    /// keypad bit are dropped, so a combination matches however it happens to be typed.
+    init?(keyCode: UInt16, flags: NSEvent.ModifierFlags, key: String) {
+        let flags = flags.intersection([.command, .control, .option, .shift])
+        guard !flags.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        self.keyCode = keyCode
+        self.flags = flags
+        self.key = key.lowercased()
+    }
+
+    /// The key as typed with no modifier at all: `charactersIgnoringModifiers` still applies ⇧,
+    /// which would turn ⇧⌘3 into ⇧⌘#.
+    init?(event: NSEvent) {
+        let key = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers ?? ""
+        self.init(keyCode: event.keyCode, flags: event.modifierFlags, key: key)
+    }
+
+    /// "⌃⌥⇧⌘N": the modifiers in the order macOS menus draw them, then the key.
+    var display: String {
+        let glyphs: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return glyphs.filter { flags.contains($0.0) }.map(\.1).joined() + label
+    }
+
+    /// The key as a person names it: function keys spelled out, the invisible ones drawn.
+    private var label: String {
+        guard let scalar = key.unicodeScalars.first else { return "" }
+        let c = Int(scalar.value)
+        if (NSF1FunctionKey...NSF20FunctionKey).contains(c) { return "F\(c - NSF1FunctionKey + 1)" }
+        let named: [Int: String] = [
+            32: "Space", 13: "↩", 9: "⇥", 127: "⌫", NSDeleteFunctionKey: "⌦",
+            NSLeftArrowFunctionKey: "←", NSRightArrowFunctionKey: "→",
+            NSUpArrowFunctionKey: "↑", NSDownArrowFunctionKey: "↓",
+        ]
+        return named[c] ?? key.uppercased()
+    }
+
+    var carbonModifiers: UInt32 {
+        let pairs: [(NSEvent.ModifierFlags, Int)] = [
+            (.command, cmdKey), (.option, optionKey), (.control, controlKey), (.shift, shiftKey),
+        ]
+        return UInt32(pairs.filter { flags.contains($0.0) }.reduce(0) { $0 | $1.1 })
+    }
+
+    var plist: [String: Any] { ["keyCode": Int(keyCode), "flags": Int(flags.rawValue), "key": key] }
+
+    init?(plist: [String: Any]) {
+        guard let code = (plist["keyCode"] as? Int).flatMap(UInt16.init(exactly:)),
+            let raw = (plist["flags"] as? Int).flatMap(UInt.init(exactly:)),
+            let key = plist["key"] as? String
+        else { return nil }
+        self.init(keyCode: code, flags: NSEvent.ModifierFlags(rawValue: raw), key: key)
+    }
+
+    /// Whether an enabled macOS shortcut (Spotlight, screenshots, Mission Control…) already has
+    /// this combination. Entries carry extra bits, the arrows' fn among them, so only ⌘⌃⌥⇧ count.
+    func collides(with system: [[String: Any]]) -> Bool {
+        let mask = cmdKey | optionKey | controlKey | shiftKey
+        return system.contains {
+            ($0[kHISymbolicHotKeyEnabled] as? Bool) == true
+                && ($0[kHISymbolicHotKeyCode] as? Int) == Int(keyCode)
+                && ($0[kHISymbolicHotKeyModifiers] as? Int ?? 0) & mask == Int(carbonModifiers)
+        }
+    }
+
+    /// macOS's own shortcuts, enabled or not. Another app's global shortcut is not in here, and
+    /// nothing else lists it: `RegisterEventHotKey` succeeds even for a combination it holds.
+    static func systemShortcuts() -> [[String: Any]] {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr else { return [] }
+        return list?.takeRetainedValue() as? [[String: Any]] ?? []
+    }
+}

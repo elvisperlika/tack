@@ -63,6 +63,25 @@ final class NotePreferences {
         set { defaults.set(newValue, forKey: Self.lastOpenedKey) }
     }
 
+    // MARK: - Shortcuts
+
+    /// The combination that triggers `action`, or nil when the user turned it off. Unset or
+    /// unreadable means the default.
+    func hotKey(_ action: HotKeyAction) -> KeyCombo? {
+        guard let stored = defaults.dictionary(forKey: Self.hotKeyKey(action)) else { return action.defaultCombo }
+        if stored.isEmpty { return nil }
+        return KeyCombo(plist: stored) ?? action.defaultCombo
+    }
+
+    /// Nil turns the shortcut off. It is stored as an empty dictionary, which is what tells "off"
+    /// apart from "never set".
+    func setHotKey(_ combo: KeyCombo?, for action: HotKeyAction) {
+        defaults.set(combo?.plist ?? [:], forKey: Self.hotKeyKey(action))
+    }
+
+    // Unchanged once shipped: users' recorded shortcuts must keep decoding.
+    private static func hotKeyKey(_ action: HotKeyAction) -> String { "hotKey." + action.rawValue }
+
     // MARK: - Finder notes
 
     // ponytail: Finder notes live in a .tack.json inside their own folder, with no index
