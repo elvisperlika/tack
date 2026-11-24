@@ -79,9 +79,12 @@ final class HoverPill: NSVisualEffectView {
         addCursorRect(bounds, cursor: .arrow)
     }
 
+    // Added once and never rebuilt: `.inVisibleRect` already follows the bounds as the pill
+    // grows and shrinks. Rebuilt on every frame of that animation, the area reported entries
+    // and exits the cursor never made, so a quick pass in and out left the pill closed under it.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
+        guard trackingAreas.isEmpty else { return }
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
@@ -90,7 +93,13 @@ final class HoverPill: NSVisualEffectView {
 
     // Without this the app underneath keeps its cursor over the pill — Preview's I-beam, say.
     // Re-set on every move too: the cursor can enter from the card's text, still an I-beam.
-    override func mouseMoved(with event: NSEvent) { NSCursor.arrow.set() }
+    // And a move over the pill counts as hovering it: a click that closes the pill under a still
+    // cursor (one on its glass, which falls through to the card) must not leave it shut until
+    // the cursor goes out and comes back.
+    override func mouseMoved(with event: NSEvent) {
+        NSCursor.arrow.set()
+        onHover?(true)
+    }
     override func mouseEntered(with event: NSEvent) {
         NSCursor.arrow.set()
         onHover?(true)
