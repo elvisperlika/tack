@@ -394,7 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The note that is the dashboard right now, if one is.
     private weak var dashboardNote: NoteWindow?
     /// The dashboard's other pages, each built the first time it is asked for.
-    private lazy var settingsPage = SettingsView()
+    private lazy var settingsPage = SettingsView(hotKeys: hotKeys, register: { [unowned self] in registerHotKeys() })
     private lazy var releasesPage = ReleasesView()
     private var dashboardPage = DashboardPage.notes
 
