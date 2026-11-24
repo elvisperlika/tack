@@ -40,10 +40,14 @@ struct KeyCombo: Equatable {
     }
 
     /// The key as typed with no modifier at all: `charactersIgnoringModifiers` still applies ⇧,
-    /// which would turn ⇧⌘3 into ⇧⌘#.
+    /// which would turn ⇧⌘3 into ⇧⌘#. Only a printable one, though: for F-keys, arrows and the
+    /// deletes it gives the layout's raw control codes (every F-key the same), and for a dead key
+    /// nothing, where `charactersIgnoringModifiers` has the function-key character AppKit expects.
     init?(event: NSEvent) {
-        let key = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers ?? ""
-        self.init(keyCode: event.keyCode, flags: event.modifierFlags, key: key)
+        let plain = event.characters(byApplyingModifiers: []).flatMap {
+            $0.isEmpty || $0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) ? nil : $0
+        }
+        self.init(keyCode: event.keyCode, flags: event.modifierFlags, key: plain ?? event.charactersIgnoringModifiers ?? "")
     }
 
     /// "⌃⌥⇧⌘N": the modifiers in the order macOS menus draw them, then the key.

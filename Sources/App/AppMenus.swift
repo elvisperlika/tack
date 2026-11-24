@@ -40,6 +40,9 @@ extension AppDelegate {
     /// is saved — the title selected, so typing replaces it.
     @objc func addNote() {
         guard let container = resolve(), let f = container.frame() else { return }
+        // The dashboard grows out of a note's own window: showing a note in it would shrink it back
+        // and send the typing into a card nobody can see.
+        if let host = dashboardNote, notes[container.app]?.window === host { return NSSound.beep() }
         let hit: (note: Note, level: Int)?
         do {
             hit = try container.load()

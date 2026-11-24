@@ -54,8 +54,10 @@ enum SelfTest {
         treePathIsRemembered()
         notePreferencesPalette()
         keyComboRules()
+        keyComboFromRealEvents()
         hotKeyPersistence()
         hotKeyRegistration()
+        recorderEndsOnClickAway()
         fontFaces()
         pillGeometry()
         dotGlyphsAreCentred()
@@ -260,6 +262,21 @@ enum SelfTest {
         assert(!n.collides(with: system), "a disabled macOS shortcut doesn't count")
     }
 
+    /// Built from real key presses, not hand-picked characters: non-character keys report raw
+    /// layout codes through `characters(byApplyingModifiers:)`, every F-key the same one.
+    static func keyComboFromRealEvents() {
+        func combo(_ code: CGKeyCode) -> KeyCombo? {
+            let cg = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!
+            cg.flags = [.maskControl, .maskAlternate]
+            return NSEvent(cgEvent: cg).flatMap(KeyCombo.init(event:))
+        }
+        assert(combo(96)?.display == "⌃⌥F5", "F5")
+        assert(combo(80)?.display == "⌃⌥F19", "F19")
+        assert(combo(126)?.display == "⌃⌥↑", "an arrow")
+        assert(combo(51)?.display == "⌃⌥⌫", "delete")
+        assert(combo(117)?.display == "⌃⌥⌦", "forward delete is not ⌫")
+    }
+
     static func hotKeyPersistence() {
         let suite = "selftest." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -285,6 +302,29 @@ enum SelfTest {
         assert(keys.register(nil, for: .addNote), "nil just drops it")
         assert(keys.register(f19, for: .openTack), "and then the other action can take it")
         keys.register(nil, for: .openTack)
+    }
+
+    static func recorderEndsOnClickAway() {
+        _ = NSApplication.shared  // a window needs the app object, even one that never runs
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 100), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        let recorder = ShortcutRecorder(title: "Test")
+        recorder.frame = NSRect(x: 0, y: 0, width: 180, height: 30)
+        window.contentView?.addSubview(recorder)
+        var cancelled = 0
+        recorder.onCancel = { cancelled += 1 }
+        func click(_ x: CGFloat) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: NSPoint(x: x, y: 10), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        recorder.start()
+        assert(recorder.handle(click(50)) != nil && cancelled == 0, "a click on the field passes through and keeps listening")
+        assert(recorder.handle(click(300)) != nil && cancelled == 1, "a click anywhere else ends the recording")
+        recorder.start()
+        let escape = NSEvent(cgEvent: CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true)!)!
+        assert(recorder.handle(escape) == nil && cancelled == 2, "Esc is swallowed and ends it")
     }
 
     static func centerNewNote() {

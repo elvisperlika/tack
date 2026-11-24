@@ -15,20 +15,19 @@ final class ShortcutRecorder: NSView {
     private let field = NSButton(title: "", target: nil, action: nil)
     private let clear = NSButton()
     private var listening = false { didSet { refresh() } }
+    private var monitor: Any?
 
     init(title: String) {
         super.init(frame: .zero)
         field.target = self
         field.action = #selector(start)
         field.bezelStyle = .push
-        field.refusesFirstResponder = true  // a click must leave the keys with the recorder
         field.setAccessibilityLabel(title)
         field.widthAnchor.constraint(equalToConstant: 150).isActive = true
 
         clear.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Turn off \(title)")
         clear.isBordered = false
         clear.contentTintColor = .tertiaryLabelColor
-        clear.refusesFirstResponder = true
         clear.target = self
         clear.action = #selector(turnOff)
 
@@ -49,13 +48,47 @@ final class ShortcutRecorder: NSView {
 
     override var acceptsFirstResponder: Bool { listening }
 
-    @objc private func start() {
+    @objc func start() {
+        guard !listening else { return }
         listening = true
         guard window?.makeFirstResponder(self) == true else {
             listening = false
             return
         }
+        // Keys and clicks are seen before AppKit dispatches them: ⌘Q must be recorded instead of
+        // reaching the Edit menu, and a click anywhere but the field ends the recording.
+        // Not `self?.handle(event) ?? event`: that would hand back the very events `handle` swallows.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
+            guard let self else { return event }
+            return handle(event)
+        }
         onBegin?()
+    }
+
+    /// What the monitor does with an event while listening. Nil swallows it.
+    func handle(_ event: NSEvent) -> NSEvent? {
+        guard listening else { return event }
+        guard event.type == .keyDown else {
+            let onField = event.windowNumber == window?.windowNumber && bounds.contains(convert(event.locationInWindow, from: nil))
+            if !onField { cancel() }
+            return event
+        }
+        if event.keyCode == UInt16(kVK_Escape) {
+            cancel()
+        } else if let combo = KeyCombo(event: event) {
+            stop()
+            onRecord?(combo)
+        } else {
+            NSSound.beep()  // needs ⌘, ⌃ or ⌥
+        }
+        return nil
+    }
+
+    private func stop() {
+        listening = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 
     @objc private func turnOff() {
@@ -65,24 +98,8 @@ final class ShortcutRecorder: NSView {
 
     @objc private func cancel() {
         guard listening else { return }
-        listening = false
+        stop()
         onCancel?()
-    }
-
-    override func keyDown(with event: NSEvent) {
-        guard listening else { return super.keyDown(with: event) }
-        if event.keyCode == UInt16(kVK_Escape) { return cancel() }
-        guard let combo = KeyCombo(event: event) else { return NSSound.beep() }  // needs ⌘, ⌃ or ⌥
-        listening = false
-        onRecord?(combo)
-    }
-
-    /// ⌘ combinations come here before keyDown and would otherwise reach the Edit menu: ⌘Q
-    /// would quit Tack instead of being recorded.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard listening, event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
-        keyDown(with: event)
-        return true
     }
 
     override func resignFirstResponder() -> Bool {
