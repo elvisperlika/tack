@@ -14,5 +14,11 @@ let package = Package(
             // ponytail: AppKit is main-thread; skip Swift 6 strict-concurrency ceremony
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // `swift test`: Swift Testing ships with the toolchain, so this adds no dependency.
+        .testTarget(
+            name: "TackTests",
+            dependencies: ["swift-executable"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

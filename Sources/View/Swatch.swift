@@ -1,6 +1,6 @@
 import AppKit
 
-/// "RRGGBB" hex <-> NSColor, kept pure so it can be asserted in --selftest.
+/// "RRGGBB" hex <-> NSColor, kept pure so the tests can check it.
 enum Swatch {
     static let defaultHex = "FFFFFF"  // Notion white
 

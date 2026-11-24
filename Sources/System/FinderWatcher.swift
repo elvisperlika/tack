@@ -149,7 +149,7 @@ enum WindowServer {
         pick(from: list(), pid: pid, number: number)
     }
 
-    /// The walk itself, over plain data so `--selftest` can hand it a made-up screen.
+    /// The walk itself, over plain data so the tests can hand it a made-up screen.
     ///
     /// Only normal (layer-0) windows count; our own notes float above that layer and are
     /// skipped with everything else there. The app's *own* other windows are neither the hit

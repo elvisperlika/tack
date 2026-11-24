@@ -90,7 +90,7 @@ enum AXWindows {
 
     // ponytail: depth-limited DFS; the web area sits a few levels under the window. Depth 6
     // covers Chrome and Safari today — raise it if a browser buries it deeper.
-    /// Generic over the node so `--selftest` can walk a plain tree; here the node is an AX element.
+    /// Generic over the node so the tests can walk a plain tree; here the node is an AX element.
     /// On a hit, `path` holds the child index taken at each level.
     static func find<Node>(
         from node: Node, depth: Int = 0, path: inout [Int], children: (Node) -> [Node],

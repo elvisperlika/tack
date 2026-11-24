@@ -5,7 +5,7 @@ import AppKit
 /// that used to be scattered across `NoteWindow` (sizes) and `Palette` (the colour list).
 ///
 /// A class with a `shared` instance rather than an `enum` namespace, so `UserDefaults` can be
-/// injected — `--selftest` exercises the palette rules against a throwaway suite instead of the
+/// injected — the tests exercise the palette rules against a throwaway suite instead of the
 /// real domain. `Swatch` stays separate: it's pure hex↔colour maths with its own bad-input
 /// fallback, and does not belong behind a preferences store.
 final class NotePreferences {

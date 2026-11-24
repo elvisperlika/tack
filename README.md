@@ -66,7 +66,8 @@ Click the stack dot in a note's pill, or 📌 → Open Tack (⌘O), and the note
 
 ```sh
 swift build            # debug build
-swift run swift-executable --selftest   # run the built-in checks
+swift test             # run the tests (Swift Testing, a few seconds)
+STRESS=10000 swift test --filter Stress   # run each stress test 10 000 times
 ./bundle.sh            # build + package Tack.app (signed with a keychain identity)
 ```
 
@@ -90,7 +91,7 @@ Document-based apps, browser tabs and Terminal tabs are reliable. Everything els
 
 Pinning a note to the window or app level sidesteps a fuzzy tab identity. And if a note refuses to stick where you expect, `defaults write com.tack.app debugPaths -bool YES` makes Tack log the identity it sees (watch with `log stream --predicate 'process == "Tack"'`).
 
-The note itself is a borderless `NSWindow` above everything else: a frosted-glass card (`NSVisualEffectView`) with the palette colour laid over as a sheer tint. Its position is an offset from the tracked window's top-left corner, clamped *before* every move, so Tack drives the drag itself rather than letting AppKit move the window and pulling it back after. Its size is capped the same way. The coordinate math (AppleScript measures from the screen's top-left, Cocoa from the bottom-left) lives in pure functions, which is what `--selftest` asserts on without launching any UI.
+The note itself is a borderless `NSWindow` above everything else: a frosted-glass card (`NSVisualEffectView`) with the palette colour laid over as a sheer tint. Its position is an offset from the tracked window's top-left corner, clamped *before* every move, so Tack drives the drag itself rather than letting AppKit move the window and pulling it back after. Its size is capped the same way. The coordinate math (AppleScript measures from the screen's top-left, Cocoa from the bottom-left) lives in pure functions, which is what the tests check without launching any UI.
 
 ⌘C/⌘V/⌘Z work inside a note because of a menu you'll never see: an agent app has no menu bar, but macOS still routes key equivalents through the main menu, so Tack installs an invisible Edit menu purely to give the shortcuts somewhere to land.
 

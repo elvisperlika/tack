@@ -1,6 +1,6 @@
 import AppKit
 
-/// A block is a paragraph. Pure ranges, so `--selftest` can walk them without a text view.
+/// A block is a paragraph. Pure ranges, so the tests can walk them without a text view.
 enum Blocks {
     /// The block holding `loc`, its trailing newline included.
     static func range(in text: NSString, at loc: Int) -> NSRange {

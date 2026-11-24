@@ -1,6 +1,6 @@
 import AppKit
 
-/// Coordinate math, kept pure so it can be asserted in --selftest.
+/// Coordinate math, kept pure so the tests can check it.
 enum Coord {
     /// AppleScript top-left screen point of the note -> Cocoa point for `setFrameTopLeftPoint`.
     static func cocoaTopLeft(
@@ -10,7 +10,7 @@ enum Coord {
     }
 
     /// Inverse of `cocoaTopLeft`: the (dx, dy) offset a note at this Cocoa frame has from the
-    /// tracked window's top-left. Kept next to its partner and round-trip-asserted in --selftest,
+    /// tracked window's top-left. Kept next to its partner and round-trip-checked by the tests,
     /// so the two flips can't drift apart.
     static func offsets(
         noteMinX: Double, noteCocoaMaxY: Double, finderLeft: Double, finderTop: Double,

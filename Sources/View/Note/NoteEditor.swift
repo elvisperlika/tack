@@ -75,7 +75,7 @@ final class NoteEditor: NSObject, NSTextViewDelegate {
     }
 
     /// Re-render the buffer in the current `MarkdownStyle.family`: markdown out, markdown back in.
-    /// The round trip is the one `load` already does, and `--selftest` asserts it's lossless —
+    /// The round trip is the one `load` already does, and the tests check it is lossless —
     /// mapping every run's font by hand would be the same result with more ways to get it wrong.
     ///
     /// `keepCaret` for a committed change, where the caret has to survive the swap; a hover
