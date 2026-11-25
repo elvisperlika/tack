@@ -25,6 +25,7 @@ class CardCell: NSView {
         wantsLayer = true
         card.view.frame = NSRect(x: 0, y: labelHeight + Self.labelGap, width: Self.side, height: Self.side)
         card.view.autoresizingMask = []
+        card.view.setAccessibilityLabel(text)  // VoiceOver names the card the way its label does
         addSubview(card.view)
         label.setFrameOrigin(NSPoint(x: 2, y: 0))
         addSubview(label)

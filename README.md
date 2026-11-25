@@ -68,6 +68,7 @@ Click the stack dot in a note's pill, or 📌 → Open Tack (⌘O), and the note
 swift build            # debug build
 swift test             # run the tests (Swift Testing, a few seconds)
 STRESS=10000 swift test --filter Stress   # run each stress test 10 000 times
+TACK_E2E=1 swift test --filter EndToEnd  # drive the installed Tack.app with the real cursor (after ./bundle.sh)
 ./bundle.sh            # build + package Tack.app (signed with a keychain identity)
 ```
 

@@ -186,6 +186,11 @@ final class NotePill: NSObject {
         v.layer?.borderColor = NSColor.black.withAlphaComponent(0.08).cgColor
         v.layer?.borderWidth = 1
         v.autoresizingMask = [.minXMargin, .minYMargin]  // top-right corner, whatever the size
+        // One group to VoiceOver, its dots inside — and something the end-to-end tests can find,
+        // so a pill up with no dots in it shows.
+        v.setAccessibilityElement(true)
+        v.setAccessibilityRole(.group)
+        v.setAccessibilityLabel("Note controls")
         return v
     }
 

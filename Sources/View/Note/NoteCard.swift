@@ -60,6 +60,10 @@ final class NoteCard: NSObject {
         view.maskImage = Self.roundedMask(radius: Self.radius)  // rounds the material — see above
         view.wantsLayer = true
         view.layer?.cornerRadius = Self.radius  // rounds the tint and text on top of it
+        // One group to VoiceOver — the note, its text and its pill inside — and the card's own
+        // frame for the end-to-end tests, which the text area alone doesn't give.
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.group)
         view.layer?.masksToBounds = true
 
         // The palette colour lives here rather than on the glass: NSVisualEffectView owns its
