@@ -50,6 +50,9 @@ final class NoteWindow: NSObject, NSWindowDelegate {
         window.backgroundColor = .clear  // the rounded glass card below is the whole background
         window.hasShadow = true
         window.isReleasedWhenClosed = false
+        // Tack is an agent and almost never the active app; off by default, a dot's label would
+        // never show.
+        window.allowsToolTipsWhenApplicationIsInactive = true
         // ponytail: can't query a window's Space via public API, so the note binds to the
         // desktop that's active when its folder becomes frontmost, and stays there.
         window.collectionBehavior = [.moveToActiveSpace]

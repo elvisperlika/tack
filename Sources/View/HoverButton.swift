@@ -107,12 +107,19 @@ class HoverButton: NSButton {
     }
 }
 
-/// The control pill, which is a bare glass dot until the cursor reaches it. `.activeAlways`
-/// because Tack is an agent: the note is almost never in the active app, and the default
-/// `.activeInKeyWindow` would only track after a click. `.inVisibleRect` re-fits the area to
-/// the bounds for free, which matters because those bounds are exactly what hovering changes.
+/// The control pill's glass, which keeps the arrow cursor over itself. Whether it shows is the
+/// card's business: it appears while the cursor is on the card. `.activeAlways` because Tack is
+/// an agent: the note is almost never in the active app, and the default `.activeInKeyWindow`
+/// would only track after a click. `.inVisibleRect` re-fits the area to the bounds for free,
+/// which matters because those bounds are exactly what opening changes.
 final class HoverPill: NSVisualEffectView {
-    var onHover: ((Bool) -> Void)?
+    /// The card it sits on changed size.
+    var onCardResize: (() -> Void)?
+
+    override func resize(withOldSuperviewSize oldSize: NSSize) {
+        super.resize(withOldSuperviewSize: oldSize)
+        onCardResize?()
+    }
 
     // Cursor rects only apply in the key window, and Tack is rarely active: this one covers
     // the pill after a click into the note; the tracking area below covers every other time.
@@ -134,18 +141,8 @@ final class HoverPill: NSVisualEffectView {
 
     // Without this the app underneath keeps its cursor over the pill — Preview's I-beam, say.
     // Re-set on every move too: the cursor can enter from the card's text, still an I-beam.
-    // And a move over the pill counts as hovering it: a click that closes the pill under a still
-    // cursor (one on its glass, which falls through to the card) must not leave it shut until
-    // the cursor goes out and comes back.
-    override func mouseMoved(with event: NSEvent) {
-        NSCursor.arrow.set()
-        onHover?(true)
-    }
-    override func mouseEntered(with event: NSEvent) {
-        NSCursor.arrow.set()
-        onHover?(true)
-    }
-    override func mouseExited(with event: NSEvent) { onHover?(false) }
+    override func mouseMoved(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseEntered(with event: NSEvent) { NSCursor.arrow.set() }
 }
 
 /// One face in the font picker, wearing its own "T".

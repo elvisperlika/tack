@@ -34,10 +34,15 @@ final class NotePreferences {
 
     // Unchanged key: existing users' palettes must keep decoding (compatibility guarantee).
     private static let paletteKey = "paletteColors"
-    private static let presets = ["FFEB73", "FFB3BA", "AEC6FF", "FFFFFF"]  // yellow, pink, blue, Notion white
+    private static let presets = [("FFEB73", "Yellow"), ("FFB3BA", "Pink"), ("AEC6FF", "Blue"), ("FFFFFF", "White")]
 
     /// The app-wide swatch list. Starts at `presets` and grows via the colour menu's "+".
-    var palette: [String] { defaults.stringArray(forKey: Self.paletteKey) ?? Self.presets }
+    var palette: [String] { defaults.stringArray(forKey: Self.paletteKey) ?? Self.presets.map(\.0) }
+
+    /// What a swatch is called: a preset's name, or the hex of a colour the user added.
+    static func name(ofColor hex: String) -> String {
+        presets.first { $0.0 == hex.uppercased() }?.1 ?? "#\(hex.uppercased())"
+    }
 
     func addColor(_ hex: String) {
         var list = palette

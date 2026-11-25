@@ -28,6 +28,13 @@ struct NotePreferencesTests {
         #expect(prefs.palette == [last], "palette must keep at least one colour")
     }
 
+    /// A swatch's label: the presets have names, a colour the user added has only its code.
+    @Test func colourNames() {
+        #expect(NotePreferences.name(ofColor: "FFEB73") == "Yellow")
+        #expect(NotePreferences.name(ofColor: "aec6ff") == "Blue", "case doesn't matter")
+        #expect(NotePreferences.name(ofColor: "123456") == "#123456")
+    }
+
     @Test func hotKeysPersist() {
         let prefs = NotePreferences(defaults: defaults)
         #expect(prefs.hotKey(.addNote) == HotKeyAction.addNote.defaultCombo, "unset means the default")

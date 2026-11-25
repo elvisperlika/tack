@@ -72,8 +72,8 @@ final class NoteCard: NSObject {
         styler = NoteStyler(tintView: tint)
 
         // Editable text: the full card below the drag strip.
-        // ponytail: no inset for the pill — closed it's a dot in a corner and the text is meant to
-        // blur under it; reserving a line's worth of space for it on every note costs more.
+        // ponytail: no inset for the pill — it shows only while the cursor is on the card, and the
+        // text is meant to blur under it; reserving a line for it on every note costs more.
         // Edge to edge, under the strip too: the text starts below it and fades through it.
         editor = NoteEditor(frame: NSRect(x: 4, y: 0, width: w - 8, height: h))
         editor.view.topBand = Self.strip
@@ -85,6 +85,7 @@ final class NoteCard: NSObject {
 
         super.init()
         view.onPress = { [weak self] in self?.pressed() }
+        view.onHover = { [weak self] inside in self?.pill.cardHovered(inside) }
         editor.onPress = { [weak self] in self?.pressed() }
         editor.onEdit = { [weak self] in self?.onEdit() }
         pill.onFont = { [weak self] face, commit in self?.choose(family: face, commit: commit) }
@@ -98,7 +99,7 @@ final class NoteCard: NSObject {
     var onPress: () -> Void = {}
 
     private func pressed() {
-        pill.close()  // the picker's way out
+        pill.dropPicker()
         onPress()
     }
 
@@ -110,7 +111,8 @@ final class NoteCard: NSObject {
             colorHex: note.color ?? NotePreferences.shared.defaultColorHex,
             family: note.font.flatMap(NoteFont.init(rawValue:)) ?? .sans)
         editor.family = styler.family
-        pill.reset()  // a reused card must never arrive already open
+        pill.reset()  // a reused card must never arrive already open…
+        pill.cardHovered(view.containsCursor)  // …nor shut under a cursor that hasn't moved
         editor.load(note.text)
     }
 

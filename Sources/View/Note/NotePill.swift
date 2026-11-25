@@ -101,6 +101,10 @@ final class NotePill: NSObject {
         [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, upDot, downDot, deleteDot]
     }
 
+    /// The cursor is on the card. The pill shows only meanwhile, or while a picker it opened
+    /// waits for an answer.
+    private var hovered = false
+
     /// Where this note can be pinned, and where it is. Fewer than two is no choice at all, so
     /// the pin dot stays away — a Finder note, or a card in the Tack window.
     private var pinChoices: [PinChoice] = []
@@ -111,6 +115,7 @@ final class NotePill: NSObject {
     /// `.confirm` is the delete question, asked in the pill itself.
     private enum Mode { case closed, open, font, color, pin, confirm }
     private var mode = Mode.closed
+    private var transitions = 0  // counts calls to set(_:), so a stale ending can tell it is stale
     private var choiceDots: [NSButton] = []  // the picker's dots, built per opening
     /// A hovered face or colour is showing on the note without being chosen. It stays up while
     /// the cursor crosses the gaps between dots — snapping back to the chosen one in every gap
@@ -166,12 +171,17 @@ final class NotePill: NSObject {
         return b
     }
 
+    /// Where a capsule `width` wide sits on a card of `card` size: its top-right corner `pillInset`
+    /// in from the card's. Worked out from the card every time, never from where the capsule was,
+    /// so no animation cut short by a resize can leave it somewhere else.
+    static func capsuleFrame(width: CGFloat, card: NSSize) -> NSRect {
+        let height = pillClosedSize.height
+        return NSRect(x: card.width - pillInset - width, y: card.height - pillInset - height, width: width, height: height)
+    }
+
     private static func capsule(cardWidth: CGFloat, cardHeight: CGFloat) -> HoverPill {
         let size = pillClosedSize
-        let v = HoverPill(
-            frame: NSRect(
-                x: cardWidth - pillInset - size.width, y: cardHeight - pillInset - size.height,
-                width: size.width, height: size.height))
+        let v = HoverPill(frame: capsuleFrame(width: size.width, card: NSSize(width: cardWidth, height: cardHeight)))
         v.material = .popover
         v.blendingMode = .withinWindow  // blur the note's own text under it, not the desktop
         v.state = .active
@@ -214,31 +224,38 @@ final class NotePill: NSObject {
             dot.isHidden = true
             view.addSubview(dot)
         }
-
-        // Leaving cancels whatever picker is open. Arriving only opens the pill *from rest*: every
-        // frame change rebuilds the tracking area, which re-posts mouseEntered with the cursor
-        // already inside — unguarded, that snapped an open picker straight back to the three dots
-        // (and only for the colours, whose strip is the one that changes the pill's width).
-        view.onHover = { [weak self] inside in
-            guard let self else { return }
-            if !inside {
-                // Only the resting dots follow the cursor away. A picker is a question already
-                // asked: it stays up until it's answered, or until a click on the card drops it —
-                // but whatever it was previewing goes back.
-                endPreview()
-                if mode == .open { set(.closed) }
-            } else if mode == .closed {
-                set(.open)
-            }
-        }
+        // Nothing at rest: the capsule appears only when the cursor comes onto the card.
+        view.isHidden = true
+        view.alphaValue = 0
+        view.onCardResize = { [weak self] in self?.pinToCorner() }
         refreshDots()
     }
 
-    /// The picker's way out: a click anywhere on the card drops whatever is open.
-    func close() { set(.closed) }
+    /// The cursor came onto the card or left it. Arriving, the pill appears and opens — only from
+    /// rest, so a picker already up stays as it is. Leaving, only the resting dots go: a picker
+    /// is a question already asked and stays up until it's answered or a click on the card drops
+    /// it, but whatever it was previewing goes back.
+    func cardHovered(_ inside: Bool) {
+        hovered = inside
+        if inside {
+            if mode == .closed, !restingDots.isEmpty { set(.open) }
+        } else {
+            endPreview()
+            if mode == .open { set(.closed) }
+        }
+    }
 
-    /// The window is reused between notes: never arrive already open.
-    func reset() { set(.closed, animated: false) }
+    /// A picker's way out — a click on the card, or an answer: back to the resting dots while the
+    /// cursor is on the card, gone once it has left.
+    func dropPicker() { set(hovered ? .open : .closed) }
+
+    /// The window is reused between notes: never arrive already open. Gone at once — a closing
+    /// animation only hides the capsule when it ends.
+    func reset() {
+        set(.closed, animated: false)
+        view.alphaValue = 0
+        view.isHidden = true
+    }
 
     /// Put the note's own face or colour back over a hover preview. No-op when nothing is
     /// previewed, so a plain open and close never re-renders the text.
@@ -345,9 +362,16 @@ final class NotePill: NSObject {
             dot.animator().frame = NSRect(
                 x: x, y: Self.pillPad.height, width: dot.frame.width, height: Self.dotSize)
         }
-        let frame = view.frame
-        view.animator().frame = NSRect(
-            x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
+        guard let card = view.superview?.bounds.size else { return }
+        view.animator().frame = Self.capsuleFrame(width: width, card: card)
+    }
+
+    /// The card was resized: straight back into its corner, at the size the mode wants.
+    private func pinToCorner() {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0
+            layout()
+        }
     }
 
     /// Each dot's x inside the pill, and the pill's width around them.
@@ -368,6 +392,8 @@ final class NotePill: NSObject {
         guard mode != self.mode else { return }
         endPreview()  // read against the mode being left, before it changes
         self.mode = mode
+        transitions += 1
+        let transition = transitions
         let spent = choiceDots  // the picker dots the previous mode built; dropped once faded out
         switch mode {
         case .closed, .open: choiceDots = []
@@ -396,16 +422,22 @@ final class NotePill: NSObject {
         // for the length of the animation is a note deleted by accident. Closing is the exception —
         // there the shrinking capsule is *meant* to wipe them away.
         if mode != .closed { gone.forEach { $0.isHidden = true } }
+        if mode != .closed { view.isHidden = false }  // the dot appears, then grows open
 
         NSAnimationContext.runAnimationGroup(
             { ctx in
                 ctx.duration = animated ? Self.openDuration : 0
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 layout()
+                view.animator().alphaValue = mode == .closed ? 0 : 1
             },
             completionHandler: {
-                if mode == .closed { gone.forEach { $0.isHidden = true } }
                 spent.forEach { $0.removeFromSuperview() }
+                // Only the latest transition's ending counts: a close that a hover has already
+                // overtaken must not hide the dots the reopening has just shown.
+                guard transition == self.transitions, mode == .closed else { return }
+                gone.forEach { $0.isHidden = true }
+                self.view.isHidden = true
             })
         if animated && mode != .closed { popIn(arriving) }
     }
@@ -479,7 +511,9 @@ final class NotePill: NSObject {
             let b = ColorSwatchButton(frame: Self.dotFrame(index: i))
             b.isBordered = false
             b.imagePosition = .imageOnly
-            b.setAccessibilityLabel(hex)
+            let name = NotePreferences.name(ofColor: hex)
+            b.setAccessibilityLabel(name)
+            b.toolTip = name
             b.hex = hex
             b.image = Swatch.image(
                 hex: hex, size: Self.dotSize, radius: Self.dotSize / 2,
@@ -551,7 +585,7 @@ final class NotePill: NSObject {
 
     @objc private func pinChosen(_ sender: NSButton) {
         onPin(sender.tag)
-        set(.open)
+        dropPicker()
     }
     @objc private func deleteTapped() {
         if deleteNeedsConfirm() { set(.confirm) } else { onDelete() }
@@ -560,7 +594,7 @@ final class NotePill: NSObject {
         set(.closed, animated: false)  // the window is reused: the next note must not open on the question
         onDelete()
     }
-    @objc private func cancelDelete() { set(.open) }
+    @objc private func cancelDelete() { dropPicker() }
     @objc private func openAll() { onOpenAll?() }
     @objc private func collapseTapped() { onCollapse() }
     @objc private func settingsTapped() { onSettings() }
@@ -573,13 +607,13 @@ final class NotePill: NSObject {
         guard let choice = sender as? FontChoiceButton else { return }
         previewing = false  // a commit is not a preview to put back
         onFont(choice.face, true)
-        set(.open)
+        dropPicker()
     }
 
     @objc private func colorChosen(_ sender: NSButton) {
         guard let swatch = sender as? ColorSwatchButton else { return }
         previewing = false  // a commit is not a preview to put back
         onColor(Swatch.color(fromHex: swatch.hex), true)
-        set(.open)
+        dropPicker()
     }
 }

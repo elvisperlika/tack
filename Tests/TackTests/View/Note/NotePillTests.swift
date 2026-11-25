@@ -37,8 +37,9 @@ struct NotePillTests {
     @Test func roles() {
         let pill = NotePill(cardWidth: 300, cardHeight: 200, styler: NoteStyler(tintView: NSView()))
         func opened() -> Set<String> {
-            pill.view.onHover?(true)
-            defer { pill.reset() }
+            pill.cardHovered(true)
+            defer { pill.cardHovered(false); pill.reset() }
+            guard !pill.view.isHidden else { return [] }
             return Set(pill.view.subviews.filter { !$0.isHidden }.compactMap(\.toolTip))
         }
         #expect(opened() == ["Font", "Colour", "Delete note"], "a note")
@@ -49,6 +50,48 @@ struct NotePillTests {
         pill.onUp = {}
         pill.role = .reader
         #expect(opened() == ["Previous note"], "a reader with only a note above")
+    }
+
+    /// Nothing at rest: the pill shows while the cursor is on the card, and goes when it leaves.
+    @Test func showsOnlyWhileTheCardIsHovered() {
+        let pill = NotePill(cardWidth: 300, cardHeight: 200, styler: NoteStyler(tintView: NSView()))
+        #expect(pill.view.isHidden, "at rest")
+        pill.cardHovered(true)
+        #expect(!pill.view.isHidden, "on the card")
+        pill.cardHovered(false)
+        pill.reset()  // the closing animation hides it when it ends; reset is the same, at once
+        #expect(pill.view.isHidden, "off the card")
+    }
+
+    /// Opened again before a close has finished, the pill keeps its dots: the close's ending
+    /// must not hide what the reopening has just shown.
+    @Test func reopenedBeforeTheCloseEndsKeepsItsDots() async throws {
+        let pill = NotePill(cardWidth: 300, cardHeight: 200, styler: NoteStyler(tintView: NSView()))
+        pill.cardHovered(true)
+        pill.cardHovered(false)
+        pill.cardHovered(true)
+        try await Task.sleep(for: .milliseconds(700))  // every animation and its ending has run
+        let shown = Set(pill.view.subviews.filter { !$0.isHidden }.compactMap(\.toolTip))
+        #expect(!pill.view.isHidden && shown == ["Font", "Colour", "Delete note"], "shown: \(shown)")
+    }
+
+    /// The pill stays in the card's top-right corner however the card is resized while it opens
+    /// and closes — the dashboard resized under the cursor walked it out of the card.
+    @Test func staysInTheCornerThroughResizes() async throws {
+        _ = NSApplication.shared
+        let card = NoteCard(size: NSSize(width: 600, height: 400))
+        let window = NSWindow(contentRect: card.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = card.view
+        for (i, width) in [560, 520, 480, 440, 400].enumerated() {
+            card.pill.cardHovered(i % 2 == 0)
+            window.setContentSize(NSSize(width: CGFloat(width), height: 400))
+            try await Task.sleep(for: .milliseconds(60))  // mid-animation, as under a live resize
+        }
+        card.pill.cardHovered(true)
+        try await Task.sleep(for: .milliseconds(700))
+        let corner = NSPoint(x: card.view.bounds.maxX - NotePill.pillInset, y: card.view.bounds.maxY - NotePill.pillInset)
+        let frame = card.pill.view.frame
+        #expect(abs(frame.maxX - corner.x) < 0.5 && abs(frame.maxY - corner.y) < 0.5, "pill at \(frame), corner \(corner)")
     }
 
     /// Every symbol a dot wears must exist on this macOS, or the dot would be blank.
