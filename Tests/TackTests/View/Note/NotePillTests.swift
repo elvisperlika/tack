@@ -33,7 +33,8 @@ struct NotePillTests {
             "the preset palette should fit a default-sized note")
     }
 
-    /// Each role opens onto its own dots and none of another role's.
+    /// Each role opens onto its own dots and none of another role's; a reader has none to offer
+    /// and never shows.
     @Test func roles() {
         let pill = NotePill(cardWidth: 300, cardHeight: 200, styler: NoteStyler(tintView: NSView()))
         func opened() -> Set<String> {
@@ -47,9 +48,8 @@ struct NotePillTests {
         #expect(opened() == ["Font", "Colour", "All notes", "Delete note"], "a note with all notes")
         pill.role = .dashboard
         #expect(opened() == ["What's New", "Settings", "Back to the note"], "the dashboard")
-        pill.onUp = {}
         pill.role = .reader
-        #expect(opened() == ["Previous note"], "a reader with only a note above")
+        #expect(opened().isEmpty, "a reader")
     }
 
     /// Nothing at rest: the pill shows while the cursor is on the card, and goes when it leaves.
@@ -97,7 +97,7 @@ struct NotePillTests {
     /// Every symbol a dot wears must exist on this macOS, or the dot would be blank.
     @Test(arguments: [
         "rectangle.stack.fill", "arrow.up.forward.app.fill", "arrow.down.right.and.arrow.up.left",
-        "gearshape.fill", "sparkles", "arrow.up", "arrow.down", "trash.fill",
+        "gearshape.fill", "sparkles", "trash.fill",
     ])
     func symbolExists(_ name: String) {
         #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name) is not an SF Symbol here")

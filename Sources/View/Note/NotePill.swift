@@ -65,8 +65,7 @@ final class NotePill: NSObject {
         /// The note is the dashboard: the pill keeps its place and its glass, but offers what the
         /// dashboard does rather than what a note does.
         case dashboard
-        /// A note to read, not to edit — a release note: only the way to the note above and the
-        /// one below, each when there is one. Set the two moves first.
+        /// A note to read, not to change — a release note: nothing to offer, so it never shows.
         case reader
     }
     var role = Role.note {
@@ -76,9 +75,6 @@ final class NotePill: NSObject {
             for (i, dot) in restingDots.enumerated() { dot.frame = Self.dotFrame(index: i) }
         }
     }
-    /// Move to the note above or below. nil hides that arrow: there is none that way.
-    var onUp: (() -> Void)?
-    var onDown: (() -> Void)?
 
     /// One place a note can be pinned: its level, the menu wording, and the symbol its dot wears.
     typealias PinChoice = (level: Int, label: String, symbol: String)
@@ -91,14 +87,12 @@ final class NotePill: NSObject {
     private let backDot: NSButton  // the dashboard's way back to the note
     private let settingsDot: NSButton  // the dashboard's switch between its notes and settings
     private let releasesDot: NSButton  // the dashboard's switch between its notes and what's new
-    private let upDot: NSButton  // a reader's way to the note above
-    private let downDot: NSButton  // a reader's way to the note below
     private let revealDot: NSButton  // a dashboard card's way to the app it lives on
     private let deleteDot: NSButton  // red: deletes the note
 
     /// Every dot above, whatever the role: the one list they are mounted from and put away by.
     private var allDots: [NSButton] {
-        [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, upDot, downDot, deleteDot]
+        [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, deleteDot]
     }
 
     /// The cursor is on the card. The pill shows only meanwhile, or while a picker it opened
@@ -208,8 +202,6 @@ final class NotePill: NSObject {
             "Open where it lives", symbol: "arrow.up.forward.app.fill", action: #selector(revealTapped))
         settingsDot = Self.dotButton("Settings", symbol: "gearshape.fill", action: #selector(settingsTapped))
         releasesDot = Self.dotButton("What's New", symbol: "sparkles", action: #selector(releasesTapped))
-        upDot = Self.dotButton("Previous note", symbol: "arrow.up", action: #selector(upTapped))
-        downDot = Self.dotButton("Next note", symbol: "arrow.down", action: #selector(downTapped))
         backDot = Self.dotButton(
             "Back to the note", symbol: "arrow.down.right.and.arrow.up.left", action: #selector(collapseTapped))
         deleteDot = Self.dotButton("Delete note", action: #selector(deleteTapped))
@@ -288,7 +280,7 @@ final class NotePill: NSObject {
     private var restingDots: [NSButton] {
         switch role {
         case .dashboard: return [releasesDot, settingsDot, backDot]
-        case .reader: return (onUp != nil ? [upDot] : []) + (onDown != nil ? [downDot] : [])
+        case .reader: return []
         case .note:
             return [fontDot, colorDot] + (pinChoices.count > 1 ? [pinDot] : [])
                 + (onOpenAll != nil ? [allDot] : []) + (onReveal != nil ? [revealDot] : []) + [deleteDot]
@@ -599,8 +591,6 @@ final class NotePill: NSObject {
     @objc private func collapseTapped() { onCollapse() }
     @objc private func settingsTapped() { onSettings() }
     @objc private func releasesTapped() { onReleases() }
-    @objc private func upTapped() { onUp?() }
-    @objc private func downTapped() { onDown?() }
     @objc private func revealTapped() { onReveal?() }
 
     @objc private func fontChosen(_ sender: NSButton) {
