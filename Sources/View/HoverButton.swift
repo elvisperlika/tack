@@ -5,12 +5,53 @@ import AppKit
 class HoverButton: NSButton {
     var onHover: ((Bool) -> Void)?
     /// How much it swells: plenty for an 18pt dot, too much for anything wider.
-    var hoverScale: CGFloat = 1.2
+    var hoverScale: CGFloat = 1.2 { didSet { renderFace() } }
+
+    /// The dot's picture, on a layer of our own rendered for the swollen size. AppKit draws a
+    /// button's image at its resting size, so the swell stretched those pixels: a flat colour hid
+    /// it, a glyph's thin strokes went soft. Drawn bigger and shown smaller, it stays sharp.
+    private let face = CALayer()
+    override var image: NSImage? {
+        get { faceImage }
+        set { faceImage = newValue; renderFace() }
+    }
+    private var faceImage: NSImage?
+
+    private func renderFace() {
+        let wanted = (window?.backingScaleFactor ?? 2) * max(1, hoverScale)
+        // Whole pixels: at 2.4× an 18pt dot is 43.2px, drawn from one corner of a 44px bitmap and
+        // so half a pixel off its centre, which the swell made plain. The scale that fills the
+        // bitmap exactly keeps the dot in the middle. Every dot is square, so one side decides.
+        let side = faceImage?.size.width ?? 0
+        let scale = side > 0 ? (side * wanted).rounded(.up) / side : wanted
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)  // a sublayer animates every change by default
+        face.contentsScale = scale
+        face.contents = faceImage.flatMap { image in
+            var rect = NSRect(origin: .zero, size: image.size)
+            return image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+        }
+        face.contentsGravity = .resizeAspect
+        face.frame = bounds
+        CATransaction.commit()
+    }
 
     // Layer-backed from the start: a layer made on the first hover misses that hover's animation.
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         wantsLayer = true
+        if face.superlayer == nil { layer?.addSublayer(face) }
+        renderFace()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        renderFace()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        renderFace()
     }
 
     private var swollen = false
