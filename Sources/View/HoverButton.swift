@@ -4,6 +4,7 @@ import AppKit
 /// swells under the cursor — every dot in the pill does, so each one reads as pressable.
 class HoverButton: NSButton {
     var onHover: ((Bool) -> Void)?
+    var hoverTitle: String? { didSet { (superview as? HoverPill)?.updateHoverLabel() } }
     /// How much it swells: plenty for an 18pt dot, too much for anything wider.
     var hoverScale: CGFloat = 1.2 { didSet { renderFace() } }
 
@@ -104,17 +105,23 @@ class HoverButton: NSButton {
                 owner: self))
         // A rebuilt area drops the exit of one the cursor already left: unswell if it's gone.
         if swollen, let window, !bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-            swell(false)
+            setHovered(false)
         }
     }
 
     override func mouseEntered(with event: NSEvent) {
-        swell(true)
-        onHover?(true)
+        setHovered(true)
     }
+
     override func mouseExited(with event: NSEvent) {
-        swell(false)
-        onHover?(false)
+        setHovered(false)
+    }
+
+    func setHovered(_ inside: Bool) {
+        guard swollen != inside else { return }
+        swell(inside)
+        (superview as? HoverPill)?.hover(self, inside: inside)
+        onHover?(inside)
     }
     // A dot hidden mid-hover gets no exit event; shown again it must not come back swollen.
     override func viewDidHide() {
@@ -123,6 +130,7 @@ class HoverButton: NSButton {
         layer?.transform = CATransform3DIdentity
         swollen = false
         renderFace()
+        (superview as? HoverPill)?.hover(self, inside: false)
     }
 }
 
@@ -135,9 +143,86 @@ final class HoverPill: NSVisualEffectView {
     /// The card it sits on changed size.
     var onCardResize: (() -> Void)?
 
+    private weak var hoveredButton: HoverButton?
+    private var hoverLabelTimer: Timer?
+    private lazy var hoverLabel: PillHoverLabel = {
+        let label = PillHoverLabel(frame: NSRect(x: 0, y: 0, width: 0, height: bounds.height))
+        Self.applyGlassStyle(to: label)
+        return label
+    }()
+
+    static func applyGlassStyle(to surface: NSVisualEffectView) {
+        surface.material = .popover
+        surface.blendingMode = .withinWindow
+        surface.state = .active
+        surface.appearance = NSAppearance(named: .aqua)
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = surface.bounds.height / 2
+        surface.layer?.masksToBounds = true  // rounds the blur; within-window blending is layer-drawn
+        surface.layer?.borderColor = NSColor.black.withAlphaComponent(0.08).cgColor
+        surface.layer?.borderWidth = 1
+    }
+
+    static let openingDuration: TimeInterval = 0.3
+
+    static func animateCapsule(
+        animated: Bool = true, _ changes: () -> Void, completionHandler: (() -> Void)? = nil
+    ) {
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = animated ? openingDuration : 0
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            changes()
+        }, completionHandler: completionHandler)
+    }
+
+    func hover(_ button: HoverButton, inside: Bool) {
+        if inside {
+            guard hoveredButton !== button else { return }
+            hideHoverLabel()
+            hoveredButton = button
+            hoverLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                self?.hoverLabelTimer = nil
+                self?.updateHoverLabel()
+            }
+        } else if hoveredButton === button {
+            hideHoverLabel()
+        }
+    }
+
+    func updateHoverLabel() {
+        guard hoverLabelTimer == nil, let card = superview, let button = hoveredButton,
+            button.superview === self, let title = button.hoverTitle else {
+            hoverLabel.removeFromSuperview()
+            return
+        }
+        let size = hoverLabel.setTitle(title)
+        let anchor = button.convert(button.bounds, to: card)
+        let x = min(max(anchor.midX - size.width / 2, card.bounds.minX + 6), card.bounds.maxX - size.width - 6)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        hoverLabel.frame = NSRect(x: x.rounded(), y: frame.minY - size.height - 4, width: size.width, height: size.height)
+        CATransaction.commit()
+        guard hoverLabel.superview !== card else { return }
+        card.addSubview(hoverLabel, positioned: .above, relativeTo: self)
+        hoverLabel.animateEntrance()
+    }
+
+    func hideHoverLabel() {
+        hoverLabelTimer?.invalidate()
+        hoverLabelTimer = nil
+        hoveredButton = nil
+        hoverLabel.removeFromSuperview()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        hideHoverLabel()
+    }
+
     override func resize(withOldSuperviewSize oldSize: NSSize) {
         super.resize(withOldSuperviewSize: oldSize)
         onCardResize?()
+        updateHoverLabel()
     }
 
     // Cursor rects only apply in the key window, and Tack is rarely active: this one covers
@@ -162,6 +247,47 @@ final class HoverPill: NSVisualEffectView {
     // Re-set on every move too: the cursor can enter from the card's text, still an I-beam.
     override func mouseMoved(with event: NSEvent) { NSCursor.arrow.set() }
     override func mouseEntered(with event: NSEvent) { NSCursor.arrow.set() }
+}
+
+private final class PillHoverLabel: NSVisualEffectView {
+    private lazy var title: NSTextField = {
+        let label = NSTextField(labelWithString: "")
+        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.setAccessibilityElement(false)
+        addSubview(label)
+        return label
+    }()
+
+    func setTitle(_ string: String) -> NSSize {
+        title.stringValue = string
+        title.sizeToFit()
+        let height = bounds.height
+        title.setFrameOrigin(NSPoint(x: 8, y: ((height - title.frame.height) / 2).rounded()))
+        return NSSize(width: title.frame.width + 16, height: height)
+    }
+
+    func animateEntrance() {
+        guard let layer else { return }
+        let slide = CABasicAnimation(keyPath: "transform.translation.y")
+        slide.fromValue = layer.superlayer?.isGeometryFlipped == true ? -8 : 8
+        slide.toValue = 0
+        slide.isAdditive = true
+        slide.duration = HoverPill.openingDuration
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = HoverPill.openingDuration
+
+        let entrance = CAAnimationGroup()
+        entrance.animations = [slide, fade]
+        entrance.duration = HoverPill.openingDuration
+        entrance.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(entrance, forKey: "hoverLabelEntrance")
+    }
+
+    // The label overlays the note without taking the editor's clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// One face in the font picker, wearing its own "T".

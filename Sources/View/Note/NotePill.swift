@@ -50,10 +50,10 @@ final class NotePill: NSObject {
         }
     }
 
-    private static func dress(_ dot: NSButton, home: Bool, symbol: String, name: String) {
+    private static func dress(_ dot: HoverButton, home: Bool, symbol: String, name: String) {
         dot.image = symbolDot(home ? "rectangle.stack.fill" : symbol)
         let label = home ? "All notes" : name
-        dot.toolTip = label
+        dot.hoverTitle = label
         dot.setAccessibilityLabel(label)
     }
 
@@ -82,11 +82,11 @@ final class NotePill: NSObject {
     private let styler: NoteStyler  // read-only: what is currently chosen
     private let fontDot: NSButton  // wears a "T" in the note's face; opens the face picker
     private let colorDot: NSButton  // wears the note's colour; opens the palette picker
-    private let pinDot: NSButton  // wears the current level's symbol; opens the level picker
+    private let pinDot: HoverButton  // wears the current level's symbol; opens the level picker
     private let allDot: NSButton  // a stack of notes; opens the Tack window on all of them
     private let backDot: NSButton  // the dashboard's way back to the note
-    private let settingsDot: NSButton  // the dashboard's switch between its notes and settings
-    private let releasesDot: NSButton  // the dashboard's switch between its notes and what's new
+    private let settingsDot: HoverButton  // the dashboard's switch between its notes and settings
+    private let releasesDot: HoverButton  // the dashboard's switch between its notes and what's new
     private let revealDot: NSButton  // a dashboard card's way to the app it lives on
     private let deleteDot: NSButton  // red: deletes the note
 
@@ -154,12 +154,12 @@ final class NotePill: NSObject {
 
     /// A dot wearing `symbol`; nil for a dot that wears the current choice, drawn when it changes.
     /// Its place is set whenever it is shown, so every dot starts in the first slot.
-    private static func dotButton(_ name: String, symbol: String? = nil, action: Selector) -> NSButton {
+    private static func dotButton(_ name: String, symbol: String? = nil, action: Selector) -> HoverButton {
         let b = HoverButton(frame: dotFrame(index: 0))
         b.isBordered = false
         b.imagePosition = .imageOnly
         b.setAccessibilityLabel(name)
-        b.toolTip = name
+        b.hoverTitle = name
         b.image = symbol.map { symbolDot($0) }
         b.action = action
         return b
@@ -176,15 +176,7 @@ final class NotePill: NSObject {
     private static func capsule(cardWidth: CGFloat, cardHeight: CGFloat) -> HoverPill {
         let size = pillClosedSize
         let v = HoverPill(frame: capsuleFrame(width: size.width, card: NSSize(width: cardWidth, height: cardHeight)))
-        v.material = .popover
-        v.blendingMode = .withinWindow  // blur the note's own text under it, not the desktop
-        v.state = .active
-        v.appearance = NSAppearance(named: .aqua)
-        v.wantsLayer = true
-        v.layer?.cornerRadius = size.height / 2
-        v.layer?.masksToBounds = true  // rounds the blur; within-window blending is layer-drawn
-        v.layer?.borderColor = NSColor.black.withAlphaComponent(0.08).cgColor
-        v.layer?.borderWidth = 1
+        HoverPill.applyGlassStyle(to: v)
         v.autoresizingMask = [.minXMargin, .minYMargin]  // top-right corner, whatever the size
         // One group to VoiceOver, its dots inside — and something the end-to-end tests can find,
         // so a pill up with no dots in it shows.
@@ -201,7 +193,7 @@ final class NotePill: NSObject {
         view = Self.capsule(cardWidth: cardWidth, cardHeight: cardHeight)
         fontDot = Self.dotButton("Font", action: #selector(pickFont))
         colorDot = Self.dotButton("Colour", action: #selector(pickColor))
-        pinDot = Self.dotButton("Pin level", action: #selector(pickPin))
+        pinDot = Self.dotButton("Change pin level", action: #selector(pickPin))
         allDot = Self.dotButton("All notes", symbol: "rectangle.stack.fill", action: #selector(openAll))
         revealDot = Self.dotButton(
             "Open where it lives", symbol: "arrow.up.forward.app.fill", action: #selector(revealTapped))
@@ -237,6 +229,7 @@ final class NotePill: NSObject {
         if inside {
             if mode == .closed, !restingDots.isEmpty { set(.open) }
         } else {
+            view.hideHoverLabel()
             endPreview()
             if mode == .open { set(.closed) }
         }
@@ -273,8 +266,7 @@ final class NotePill: NSObject {
         pinCurrent = current
         // Like the font and colour dots, the pin dot wears what is chosen: the current level.
         let chosen = choices.first { $0.level == current }
-        pinDot.image = chosen.map { Self.symbolDot($0.symbol) }
-        pinDot.toolTip = chosen?.label
+        pinDot.image = chosen.map { Self.pinSymbol($0.symbol) }
         // Placed now, unanimated: the window is reused, and a delete dot left one slot over by
         // the previous note would otherwise slide into place the first time the pill opens.
         for (i, dot) in restingDots.enumerated() { dot.frame = Self.dotFrame(index: i) }
@@ -304,7 +296,7 @@ final class NotePill: NSObject {
     /// A dot wearing an SF Symbol: white with a grey glyph for the pin level and its picker, red
     /// with a white bin for delete. Centred by the visual weight of its glyph.
     static func symbolDot(
-        _ name: String, borderWidth: CGFloat = 1,
+        _ name: String, selected: Bool = false,
         fill: NSColor = NSColor.white.withAlphaComponent(0.75),
         ink: NSColor = NSColor.black.withAlphaComponent(0.75)
     ) -> NSImage {
@@ -318,8 +310,8 @@ final class NotePill: NSObject {
             let circle = NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: size - 2, height: size - 2))
             fill.setFill()
             circle.fill()
-            NSColor.black.withAlphaComponent(0.15).setStroke()
-            circle.lineWidth = borderWidth
+            NSColor.black.withAlphaComponent(selected ? 0.75 : 0.15).setStroke()
+            circle.lineWidth = 1
             circle.stroke()
             if let symbol, let glyph {
                 NSGraphicsContext.current?.cgContext.draw(glyph.image, in: NSRect(
@@ -328,6 +320,10 @@ final class NotePill: NSObject {
             }
             return true
         }
+    }
+
+    private static func pinSymbol(_ name: String, selected: Bool = false) -> NSImage {
+        symbolDot(name, selected: selected, fill: .white)
     }
 
     /// The two dots that wear the current choice. Full strength on the colour one: it's the
@@ -391,6 +387,7 @@ final class NotePill: NSObject {
     /// width and one layout serve the three dots and both pickers alike.
     private func set(_ mode: Mode, animated: Bool = true) {
         guard mode != self.mode else { return }
+        view.hideHoverLabel()
         endPreview()  // read against the mode being left, before it changes
         self.mode = mode
         transitions += 1
@@ -425,10 +422,8 @@ final class NotePill: NSObject {
         if mode != .closed { gone.forEach { $0.isHidden = true } }
         if mode != .closed { view.isHidden = false }  // the dot appears, then grows open
 
-        NSAnimationContext.runAnimationGroup(
-            { ctx in
-                ctx.duration = animated ? Self.openDuration : 0
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        HoverPill.animateCapsule(animated: animated,
+            {
                 layout()
                 view.animator().alphaValue = mode == .closed ? 0 : 1
             },
@@ -443,12 +438,10 @@ final class NotePill: NSObject {
         if animated && mode != .closed { popIn(arriving) }
     }
 
-    private static let openDuration: CFTimeInterval = 0.3
-
     /// Once the capsule has finished growing, the arriving dots pop out of it all together:
     /// each fades in while springing up from a smaller size about its own centre.
     private func popIn(_ dots: [NSButton]) {
-        let start = CACurrentMediaTime() + Self.openDuration
+        let start = CACurrentMediaTime() + HoverPill.openingDuration
         for dot in dots {
             guard let layer = dot.layer else { continue }  // HoverButtons are layer-backed once mounted
             let c = CGPoint(x: dot.bounds.midX, y: dot.bounds.midY)
@@ -486,7 +479,7 @@ final class NotePill: NSObject {
             b.isBordered = false
             b.imagePosition = .imageOnly
             b.setAccessibilityLabel(face.rawValue)
-            b.toolTip = face.rawValue
+            b.hoverTitle = face.rawValue
             b.face = face
             b.image = face.dotImage(
                 size: Self.dotSize, borderWidth: face == styler.family ? 2 : 1)
@@ -514,7 +507,7 @@ final class NotePill: NSObject {
             b.imagePosition = .imageOnly
             let name = NotePreferences.name(ofColor: hex)
             b.setAccessibilityLabel(name)
-            b.toolTip = name
+            b.hoverTitle = name
             b.hex = hex
             b.image = Swatch.image(
                 hex: hex, size: Self.dotSize, radius: Self.dotSize / 2,
@@ -530,12 +523,12 @@ final class NotePill: NSObject {
         }
     }
 
-    /// One dot per level the note can be pinned at; the current one wears the heavier ring,
+    /// One dot per level the note can be pinned at; the current one wears the darker ring,
     /// like the chosen face and colour do. No hover preview: a level has nothing to show early.
     private func pinDots() -> [NSButton] {
         pinChoices.enumerated().map { i, choice in
             let b = Self.dotButton(choice.label, action: #selector(pinChosen(_:)))
-            b.image = Self.symbolDot(choice.symbol, borderWidth: choice.level == pinCurrent ? 2 : 1)
+            b.image = Self.pinSymbol(choice.symbol, selected: choice.level == pinCurrent)
             b.tag = choice.level
             b.target = self
             return b
@@ -578,7 +571,9 @@ final class NotePill: NSObject {
             label.draw(at: NSPoint(x: rect.midX - labelSize.width / 2, y: rect.midY - labelSize.height / 2))
             return true
         }
-        b.setAccessibilityLabel(title == "Confirm" ? "Confirm delete" : "Cancel delete")
+        let actionLabel = title == "Confirm" ? "Confirm delete" : "Cancel delete"
+        b.hoverTitle = actionLabel
+        b.setAccessibilityLabel(actionLabel)
         b.target = target
         b.action = action
         return b

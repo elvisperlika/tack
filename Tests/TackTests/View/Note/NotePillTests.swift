@@ -42,7 +42,7 @@ struct NotePillTests {
             defer { pill.cardHovered(false); pill.reset() }
             guard !pill.view.isHidden else { return [] }
             return pill.view.subviews.filter { !$0.isHidden }
-                .sorted { $0.frame.minX < $1.frame.minX }.compactMap(\.toolTip)
+                .sorted { $0.frame.minX < $1.frame.minX }.compactMap { ($0 as? HoverButton)?.hoverTitle }
         }
         #expect(opened() == ["Delete note", "Font", "Colour"], "a note")
         pill.onOpenAll = {}
@@ -51,6 +51,37 @@ struct NotePillTests {
         #expect(opened() == ["What's New", "Settings", "Back to the note"], "the dashboard")
         pill.role = .reader
         #expect(opened().isEmpty, "a reader")
+    }
+
+    @Test func pinChoiceShowsItsLabelAfterOneSecondOfHover() async throws {
+        _ = NSApplication.shared
+        let card = NoteCard(size: NSSize(width: 220, height: 170))
+        let pill = card.pill
+        pill.setPinLevels([
+            (0, "Pin to this app", "square.grid.2x2.fill"),
+            (1, "Pin to this tab", "doc.fill"),
+        ], current: 1)
+        pill.cardHovered(true)
+        let dots = pill.view.subviews.compactMap { $0 as? HoverButton }
+        let pin = try #require(dots.first { $0.hoverTitle == "Change pin level" })
+        pin.performClick(nil)
+        let choice = try #require(pill.view.subviews.compactMap { $0 as? HoverButton }
+            .first { $0.hoverTitle == "Pin to this tab" })
+        let entered = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        let subviews = card.view.subviews
+        choice.mouseEntered(with: entered)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(card.view.subviews == subviews)
+        try await Task.sleep(for: .milliseconds(650))
+        let label = try #require(card.view.subviews.first { !subviews.contains($0) } as? NSVisualEffectView)
+        #expect(label.material == pill.view.material)
+        #expect(label.blendingMode == pill.view.blendingMode)
+        #expect(label.frame.height == pill.view.frame.height)
+        #expect(label.layer?.cornerRadius == pill.view.layer?.cornerRadius)
+        pill.cardHovered(false)
+        #expect(label.superview == nil)
     }
 
     /// Nothing at rest: the pill shows while the cursor is on the card, and goes when it leaves.
@@ -72,7 +103,7 @@ struct NotePillTests {
         pill.cardHovered(false)
         pill.cardHovered(true)
         try await Task.sleep(for: .milliseconds(700))  // every animation and its ending has run
-        let shown = Set(pill.view.subviews.filter { !$0.isHidden }.compactMap(\.toolTip))
+        let shown = Set(pill.view.subviews.filter { !$0.isHidden }.compactMap { ($0 as? HoverButton)?.hoverTitle })
         #expect(!pill.view.isHidden && shown == ["Font", "Colour", "Delete note"], "shown: \(shown)")
     }
 
