@@ -302,17 +302,18 @@ final class NotePill: NSObject {
     }
 
     /// A dot wearing an SF Symbol: white with a grey glyph for the pin level and its picker, red
-    /// with a white bin for delete. The glyph is centred by its ink — see `drawInkCentered`.
+    /// with a white bin for delete. Centred by the visual weight of its glyph.
     static func symbolDot(
         _ name: String, borderWidth: CGFloat = 1,
         fill: NSColor = NSColor.white.withAlphaComponent(0.75),
-        ink: NSColor = NSColor.black.withAlphaComponent(0.65)
+        ink: NSColor = NSColor.black.withAlphaComponent(0.75)
     ) -> NSImage {
         let size = dotSize
-        let config = NSImage.SymbolConfiguration(pointSize: size - 8, weight: .semibold)
+        let config = NSImage.SymbolConfiguration(pointSize: size - 7, weight: .bold)
             .applying(.init(paletteColors: [ink]))
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
+        let glyph = symbol?.opticallyCenteredBitmap()
         return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let circle = NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: size - 2, height: size - 2))
             fill.setFill()
@@ -320,7 +321,11 @@ final class NotePill: NSObject {
             NSColor.black.withAlphaComponent(0.15).setStroke()
             circle.lineWidth = borderWidth
             circle.stroke()
-            symbol?.drawInkCentered(in: rect)
+            if let symbol, let glyph {
+                NSGraphicsContext.current?.cgContext.draw(glyph.image, in: NSRect(
+                    x: rect.midX - glyph.center.x, y: rect.midY - glyph.center.y,
+                    width: symbol.size.width, height: symbol.size.height))
+            }
             return true
         }
     }

@@ -7,9 +7,7 @@ class HoverButton: NSButton {
     /// How much it swells: plenty for an 18pt dot, too much for anything wider.
     var hoverScale: CGFloat = 1.2 { didSet { renderFace() } }
 
-    /// The dot's picture, on a layer of our own rendered for the swollen size. AppKit draws a
-    /// button's image at its resting size, so the swell stretched those pixels: a flat colour hid
-    /// it, a glyph's thin strokes went soft. Drawn bigger and shown smaller, it stays sharp.
+    /// Draw the face for its displayed size to avoid filtering the glyph twice.
     private let face = CALayer()
     override var image: NSImage? {
         get { faceImage }
@@ -17,13 +15,23 @@ class HoverButton: NSButton {
     }
     private var faceImage: NSImage?
 
+    private var backingScale: CGFloat { window?.backingScaleFactor ?? 2 }
+    private var squareSide: CGFloat? {
+        guard let size = faceImage?.size, size.width == size.height, size.width > 0 else { return nil }
+        return size.width
+    }
+
+    private var displayedHoverScale: CGFloat {
+        guard let squareSide else { return hoverScale }
+        let pixels = squareSide * backingScale
+        // Grow by whole pixels on both sides of the centre.
+        return (pixels * (hoverScale - 1) / 2).rounded(.up) * 2 / pixels + 1
+    }
+
     private func renderFace() {
-        let wanted = (window?.backingScaleFactor ?? 2) * max(1, hoverScale)
-        // Whole pixels: at 2.4× an 18pt dot is 43.2px, drawn from one corner of a 44px bitmap and
-        // so half a pixel off its centre, which the swell made plain. The scale that fills the
-        // bitmap exactly keeps the dot in the middle. Every dot is square, so one side decides.
-        let side = faceImage?.size.width ?? 0
-        let scale = side > 0 ? (side * wanted).rounded(.up) / side : wanted
+        let scale = squareSide == nil
+            ? (backingScale * max(1, hoverScale)).rounded(.up)
+            : backingScale * (swollen ? displayedHoverScale : 1)
         CATransaction.begin()
         CATransaction.setDisableActions(true)  // a sublayer animates every change by default
         face.contentsScale = scale
@@ -59,13 +67,14 @@ class HoverButton: NSButton {
     private func swell(_ inside: Bool) {
         swollen = inside
         guard let layer else { return }
+        if inside { renderFace() }
         // Scaled about the centre: AppKit pins a view layer's anchor to its bottom-left corner,
         // so a bare scale grew the dot up and to the right. Shift, scale, shift back instead.
         let c = CGPoint(x: bounds.midX, y: bounds.midY)
         var target = CATransform3DIdentity
         if inside {
             target = CATransform3DTranslate(target, c.x, c.y, 0)
-            target = CATransform3DScale(target, hoverScale, hoverScale, 1)
+            target = CATransform3DScale(target, displayedHoverScale, displayedHoverScale, 1)
             target = CATransform3DTranslate(target, -c.x, -c.y, 0)
         }
         let animation = CABasicAnimation(keyPath: "transform")
@@ -73,8 +82,17 @@ class HoverButton: NSButton {
         animation.toValue = target
         animation.duration = 0.14
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if !inside {
+            CATransaction.setCompletionBlock { [weak self] in
+                guard let self, !swollen else { return }
+                renderFace()
+            }
+        }
         layer.add(animation, forKey: "hoverScale")
         layer.transform = target
+        CATransaction.commit()
     }
 
     override func updateTrackingAreas() {
@@ -104,6 +122,7 @@ class HoverButton: NSButton {
         layer?.removeAnimation(forKey: "hoverScale")
         layer?.transform = CATransform3DIdentity
         swollen = false
+        renderFace()
     }
 }
 

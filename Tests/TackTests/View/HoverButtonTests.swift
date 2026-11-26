@@ -4,9 +4,7 @@ import Testing
 
 @MainActor
 struct HoverButtonTests {
-    /// A dot's picture is drawn for the size it swells to, so the swell shrinks it back at rest
-    /// instead of stretching its pixels under the cursor — which blurred every glyph.
-    @Test func dotIsDrawnForItsSwollenSize() throws {
+    @Test func dotIsDrawnForItsDisplayedSize() throws {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless],
@@ -14,14 +12,25 @@ struct HoverButtonTests {
         let dot = HoverButton(frame: NSRect(x: 0, y: 0, width: 18, height: 18))
         dot.image = NotePill.symbolDot("gearshape.fill")
         window.contentView?.addSubview(dot)
-        let contents = try #require(dot.layer?.sublayers?.lazy.compactMap(\.contents).first)
-        try #require(CFGetTypeID(contents as CFTypeRef) == CGImage.typeID, "the picture is a bitmap")
-        let pixels = CGFloat((contents as! CGImage).width)
-        #expect(pixels >= (18 * window.backingScaleFactor * dot.hoverScale).rounded(.down), "\(pixels) px for an 18pt dot")
+        func renderedFace() throws -> CGImage {
+            let contents = try #require(dot.layer?.sublayers?.lazy.compactMap(\.contents).first)
+            try #require(CFGetTypeID(contents as CFTypeRef) == CGImage.typeID, "the picture is a bitmap")
+            return contents as! CGImage
+        }
+        let restingPixels = Int(18 * window.backingScaleFactor)
+        #expect(try renderedFace().width == restingPixels)
 
-        // And it sits in the middle of that bitmap: drawn at 2.4x, the 43.2px dot started in one
-        // corner of a 44px bitmap, half a pixel off centre, which the swell made plain.
-        let image = contents as! CGImage
+        let entered = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        dot.mouseEntered(with: entered)
+        let image = try renderedFace()
+        let displayedPixels = CGFloat(restingPixels) * (dot.layer?.transform.m11 ?? 1)
+        #expect(displayedPixels > CGFloat(restingPixels))
+        #expect(abs(CGFloat(image.width) - displayedPixels) < 0.01)
+        #expect((image.width - restingPixels).isMultiple(of: 2))
+
+        // Moving both edges by the same pixel count keeps the expanded face centred.
         let (w, h) = (image.width, image.height)
         var alpha = [UInt8](repeating: 0, count: w * h * 4)
         let context = try #require(CGContext(

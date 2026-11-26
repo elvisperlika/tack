@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 
 extension NSAttributedString.Key {
     /// Semantic marks retained after markdown syntax is removed from the editor buffer.
@@ -101,33 +102,31 @@ enum NoteFont: String, CaseIterable {
     }
 
     func dotImage(size: CGFloat, borderWidth: CGFloat = 1) -> NSImage {
-        capsule(height: size, text: "T", width: size, borderWidth: borderWidth)
-    }
-
-    private func capsule(
-        height: CGFloat, text: String, width: CGFloat, borderWidth: CGFloat
-    ) -> NSImage {
-        let label = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: font(ofSize: height - 5), .foregroundColor: NSColor.black.withAlphaComponent(0.65),
-            ])
-        let glyph = NSImage(size: label.size(), flipped: false) { _ in
-            label.draw(at: .zero)
+        let typeface = font(ofSize: size - 5) as CTFont
+        var letter = ("T" as NSString).character(at: 0)
+        var glyph = CGGlyph()
+        let outline = CTFontGetGlyphsForCharacters(typeface, &letter, &glyph, 1)
+            ? CTFontCreatePathForGlyph(typeface, glyph, nil) : nil
+        // Text drawing can snap to a different baseline at each backing scale.
+        let ink = outline?.boundingBoxOfPath ?? .zero
+        var translation = CGAffineTransform(translationX: size / 2 - ink.midX, y: size / 2 - ink.midY)
+        let centeredGlyph = outline?.copy(using: &translation)
+        return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            let outline = rect.insetBy(dx: 1, dy: 1)
+            let radius = outline.height / 2
+            let path = NSBezierPath(roundedRect: outline, xRadius: radius, yRadius: radius)
+            NSColor.white.withAlphaComponent(0.75).setFill()
+            path.fill()
+            NSColor.black.withAlphaComponent(0.15).setStroke()
+            path.lineWidth = borderWidth
+            path.stroke()
+            if let centeredGlyph, let context = NSGraphicsContext.current?.cgContext {
+                NSColor.black.withAlphaComponent(0.65).setFill()
+                context.addPath(centeredGlyph)
+                context.fillPath()
+            }
             return true
         }
-        let img = NSImage(size: NSSize(width: width, height: height))
-        img.lockFocus()
-        let rect = NSRect(x: 1, y: 1, width: width - 2, height: height - 2)
-        let path = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
-        NSColor.white.withAlphaComponent(0.75).setFill()
-        path.fill()
-        NSColor.black.withAlphaComponent(0.15).setStroke()
-        path.lineWidth = borderWidth
-        path.stroke()
-        glyph.drawInkCentered(in: NSRect(x: 0, y: 0, width: width, height: height))
-        img.unlockFocus()
-        return img
     }
 }
 
