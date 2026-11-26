@@ -92,7 +92,7 @@ final class NotePill: NSObject {
 
     /// Every dot above, whatever the role: the one list they are mounted from and put away by.
     private var allDots: [NSButton] {
-        [fontDot, colorDot, pinDot, allDot, revealDot, releasesDot, settingsDot, backDot, deleteDot]
+        [deleteDot, fontDot, colorDot, pinDot, revealDot, allDot, releasesDot, settingsDot, backDot]
     }
 
     /// The cursor is on the card. The pill shows only meanwhile, or while a picker it opened
@@ -280,15 +280,14 @@ final class NotePill: NSObject {
         for (i, dot) in restingDots.enumerated() { dot.frame = Self.dotFrame(index: i) }
     }
 
-    /// The dots the open pill shows at rest. Laid out by position in this list, so the delete
-    /// dot simply sits one place further left of the corner when the pin dot is there.
+    /// The dots the open pill shows at rest, from left to right.
     private var restingDots: [NSButton] {
         switch role {
         case .dashboard: return [releasesDot, settingsDot, backDot]
         case .reader: return []
         case .note:
-            return [fontDot, colorDot] + (pinChoices.count > 1 ? [pinDot] : [])
-                + (onOpenAll != nil ? [allDot] : []) + (onReveal != nil ? [revealDot] : []) + [deleteDot]
+            return [deleteDot, fontDot, colorDot] + (pinChoices.count > 1 ? [pinDot] : [])
+                + (onReveal != nil ? [revealDot] : []) + (onOpenAll != nil ? [allDot] : [])
         }
     }
 
@@ -538,15 +537,14 @@ final class NotePill: NSObject {
         }
     }
 
-    /// The delete question: a red Confirm and a plain Cancel. Cancel sits on the right, under
-    /// the cursor that just clicked the bin, so a double click can't delete by accident.
+    /// Keep Cancel on the side where the trash was.
     private func confirmButtons() -> [NSButton] {
         [
-            Self.wordButton("Confirm", fill: Swatch.color(fromHex: Self.deleteHex), ink: .white,
-                            target: self, action: #selector(confirmDelete)),
             Self.wordButton("Cancel", fill: NSColor.white.withAlphaComponent(0.75),
                             ink: NSColor.black.withAlphaComponent(0.65),
                             target: self, action: #selector(cancelDelete)),
+            Self.wordButton("Confirm", fill: Swatch.color(fromHex: Self.deleteHex), ink: .white,
+                            target: self, action: #selector(confirmDelete)),
         ]
     }
 
@@ -554,20 +552,27 @@ final class NotePill: NSObject {
     private static func wordButton(
         _ title: String, fill: NSColor, ink: NSColor, target: AnyObject, action: Selector
     ) -> NSButton {
-        let b = HoverButton()
-        b.hoverScale = 1.05  // a word is several dots wide: the dots' swell would balloon it
-        b.isBordered = false
-        b.attributedTitle = NSAttributedString(
+        let label = NSAttributedString(
             string: title,
             attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: ink])
-        b.frame = NSRect(
-            x: pillPad.width, y: pillPad.height,
-            width: ceil(b.attributedTitle.size().width) + 16, height: dotSize)
-        b.wantsLayer = true
-        b.layer?.backgroundColor = fill.cgColor
-        b.layer?.cornerRadius = dotSize / 2
-        b.layer?.borderColor = NSColor.black.withAlphaComponent(0.15).cgColor
-        b.layer?.borderWidth = 1
+        let labelSize = label.size()
+        let size = NSSize(width: ceil(labelSize.width) + 16, height: dotSize)
+        let b = HoverButton(frame: NSRect(origin: dotFrame(index: 0).origin, size: size))
+        b.hoverScale = 1.05  // a word is several dots wide: the dots' swell would balloon it
+        b.isBordered = false
+        b.ignoresMultiClick = true  // a second click on the old trash position can land here
+        b.imagePosition = .imageOnly
+        b.image = NSImage(size: size, flipped: false) { rect in
+            let outline = rect.insetBy(dx: 1, dy: 1)
+            let radius = outline.height / 2
+            let shape = NSBezierPath(roundedRect: outline, xRadius: radius, yRadius: radius)
+            fill.setFill()
+            shape.fill()
+            NSColor.black.withAlphaComponent(0.15).setStroke()
+            shape.stroke()
+            label.draw(at: NSPoint(x: rect.midX - labelSize.width / 2, y: rect.midY - labelSize.height / 2))
+            return true
+        }
         b.setAccessibilityLabel(title == "Confirm" ? "Confirm delete" : "Cancel delete")
         b.target = target
         b.action = action

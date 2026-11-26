@@ -37,15 +37,16 @@ struct NotePillTests {
     /// and never shows.
     @Test func roles() {
         let pill = NotePill(cardWidth: 300, cardHeight: 200, styler: NoteStyler(tintView: NSView()))
-        func opened() -> Set<String> {
+        func opened() -> [String] {
             pill.cardHovered(true)
             defer { pill.cardHovered(false); pill.reset() }
             guard !pill.view.isHidden else { return [] }
-            return Set(pill.view.subviews.filter { !$0.isHidden }.compactMap(\.toolTip))
+            return pill.view.subviews.filter { !$0.isHidden }
+                .sorted { $0.frame.minX < $1.frame.minX }.compactMap(\.toolTip)
         }
-        #expect(opened() == ["Font", "Colour", "Delete note"], "a note")
+        #expect(opened() == ["Delete note", "Font", "Colour"], "a note")
         pill.onOpenAll = {}
-        #expect(opened() == ["Font", "Colour", "All notes", "Delete note"], "a note with all notes")
+        #expect(opened() == ["Delete note", "Font", "Colour", "All notes"], "a note with all notes")
         pill.role = .dashboard
         #expect(opened() == ["What's New", "Settings", "Back to the note"], "the dashboard")
         pill.role = .reader
