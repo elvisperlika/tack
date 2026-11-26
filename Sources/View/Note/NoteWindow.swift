@@ -50,6 +50,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
         window.backgroundColor = .clear  // the rounded glass card below is the whole background
         window.hasShadow = true
         window.isReleasedWhenClosed = false
+        window.acceptsMouseMovedEvents = true
         // Tack is an agent and almost never the active app; off by default, a dot's label would
         // never show.
         window.allowsToolTipsWhenApplicationIsInactive = true
@@ -208,6 +209,7 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     }
 
     private func popOut() {
+        card.pill.cardHovered(false)
         popScale(from: 1, to: 0.9, curve: .easeIn)
         NSAnimationContext.runAnimationGroup(
             { ctx in
@@ -228,6 +230,16 @@ final class NoteWindow: NSObject, NSWindowDelegate {
     func updateWindow(bounds: CGRect) {
         guard !isExpanded else { return }
         anchor.updateWindow(bounds: bounds)
+    }
+
+    /// A floating note can be under the cursor before AppKit delivers a tracking-area entry.
+    func refreshHover() {
+        guard shown, !isExpanded else { return }
+        let inside = card.view.containsCursor
+        card.pill.cardHovered(inside)
+        let pill = card.pill.view
+        let cursor = inside ? pill.convert(window.mouseLocationOutsideOfEventStream, from: nil) : nil
+        pill.refreshButtonHover(at: cursor)
     }
 
     // The dashboard moves and resizes the window too; read back as the user's, it would be saved

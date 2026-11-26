@@ -222,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         note.updateWindow(bounds: f.bounds)
         let spot = note.screenRectTopLeft()
         note.setOccluded(f.covering.contains { $0.intersects(spot) })
+        note.refreshHover()
     }
 
     /// Glue the shown notes to their windows, sampled in sync with the display's own refresh — a

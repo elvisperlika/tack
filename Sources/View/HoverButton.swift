@@ -175,6 +175,14 @@ final class HoverPill: NSVisualEffectView {
         }, completionHandler: completionHandler)
     }
 
+    /// Reconcile button hover when the floating note receives no tracking events.
+    func refreshButtonHover(at cursor: NSPoint?) {
+        let point = cursor.flatMap { !isHidden && visibleRect.contains($0) ? $0 : nil }
+        for case let button as HoverButton in subviews {
+            button.setHovered(!button.isHidden && point.map { button.frame.contains($0) } == true)
+        }
+    }
+
     func hover(_ button: HoverButton, inside: Bool) {
         if inside {
             guard hoveredButton !== button else { return }

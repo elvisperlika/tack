@@ -4,6 +4,27 @@ import Testing
 
 @MainActor
 struct HoverButtonTests {
+    @Test func pointerPositionZoomsButtonsWithoutMouseEvents() throws {
+        let pill = HoverPill(frame: NSRect(x: 0, y: 0, width: 60, height: 24))
+        let first = HoverButton(frame: NSRect(x: 5, y: 3, width: 18, height: 18))
+        let second = HoverButton(frame: NSRect(x: 28, y: 3, width: 18, height: 18))
+        pill.addSubview(first)
+        pill.addSubview(second)
+        let firstLayer = try #require(first.layer)
+        let secondLayer = try #require(second.layer)
+
+        pill.refreshButtonHover(at: NSPoint(x: 14, y: 12))
+        #expect(firstLayer.transform.m11 > 1)
+        #expect(secondLayer.transform.m11 == 1)
+
+        pill.refreshButtonHover(at: NSPoint(x: 37, y: 12))
+        #expect(firstLayer.transform.m11 == 1)
+        #expect(secondLayer.transform.m11 > 1)
+
+        pill.refreshButtonHover(at: nil)
+        #expect(secondLayer.transform.m11 == 1)
+    }
+
     @Test func dotIsDrawnForItsDisplayedSize() throws {
         _ = NSApplication.shared
         let window = NSWindow(

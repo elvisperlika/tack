@@ -12,10 +12,11 @@ final class DragGlassView: NSVisualEffectView {
     /// The cursor is on the card now, in this window rather than one over it. For a card that
     /// appears or reloads under a cursor that hasn't moved, which sends no entry.
     var containsCursor: Bool {
-        guard let window,
-            NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-        else { return false }
-        return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard let window else { return false }
+        let cursor = NSEvent.mouseLocation
+        let point = convert(window.convertPoint(fromScreen: cursor), from: nil)
+        return visibleRect.contains(point)
+            && NSWindow.windowNumber(at: cursor, belowWindowWithWindowNumber: 0) == window.windowNumber
     }
 
     // `.activeAlways` because Tack is an agent: the note is almost never in the active app.
